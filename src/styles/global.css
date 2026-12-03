@@ -1674,6 +1674,7 @@ body {
   max-height: calc(100vh - 24px);
   max-height: calc(100dvh - 24px);
   max-height: calc(var(--app-height, 100dvh) - var(--safe-top) - var(--safe-bottom) - 24px);
+  height: 620px;
   background: #FFF8F4;
   border: 3.5px solid var(--ink);
   border-radius: 28px;

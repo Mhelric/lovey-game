@@ -21,7 +21,8 @@ export type CatAccessoryId =
   | 'beret'
   | 'headphones'
   | 'halo'
-  | 'scarf';
+  | 'scarf'
+  | 'party-hat';
 
 export type ReactionStickerId = 'love' | 'joy' | 'cry' | 'paws' | 'fish' | 'heart';
 

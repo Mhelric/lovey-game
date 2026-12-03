@@ -122,6 +122,7 @@ export const CAT_ACCESSORIES: readonly {
   { id: 'headphones', label: 'Headset' },
   { id: 'halo', label: 'Halo' },
   { id: 'scarf', label: 'Scarf' },
+  { id: 'party-hat', label: 'Party Hat' },
 ] as const;
 
 export function getCatBreedMeta(breed: CatBreedId): CatBreedMeta {
@@ -820,6 +821,25 @@ export function CatAvatarSvg({
                 stroke="#5B2A4E"
                 strokeWidth="0.6"
               />
+            </g>
+          )}
+
+          {effectiveAccessory === 'party-hat' && (
+            <g transform="rotate(14 26 8)">
+              <path
+                d="M 20.2 9.6 L 26 -3.6 L 31.6 9.2 Q 26 11 20.2 9.6 Z"
+                fill="#A78BFA"
+                stroke="#5B2A4E"
+                strokeWidth="1.1"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M 22.6 4.6 L 28.9 3.4 M 21.3 7.6 L 30.5 6.4"
+                stroke="#FEF08A"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+              />
+              <circle cx="26" cy="-3.6" r="1.9" fill="#FF6B9A" stroke="#5B2A4E" strokeWidth="0.9" />
             </g>
           )}
 

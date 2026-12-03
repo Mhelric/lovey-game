@@ -143,75 +143,27 @@ export function SettingsGearIcon({ size = 24, className }: IconProps) {
       className={className}
       aria-hidden="true"
     >
-      {/* Screw Head Outer Disc */}
-      <circle
-        cx="14"
-        cy="14"
-        r="11.5"
-        fill="#FFE8F1"
-        stroke="#5B2A4E"
-        strokeWidth="2.4"
-      />
-      {/* Screw Bevel Inner Ridge */}
-      <circle
-        cx="14"
-        cy="14"
-        r="8.5"
-        fill="#FFF0F5"
-        stroke="#5B2A4E"
-        strokeWidth="1.2"
-      />
-      {/* Specular Highlight Arc */}
-      <path
-        d="M7.8 10.5 A 8.5 8.5 0 0 1 17.5 6"
-        fill="none"
-        stroke="#FFFFFF"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
-      {/* Phillips Screw Cross Slots (Tilted 15deg like an authentic fastener) */}
-      <g transform="rotate(15 14 14)">
-        {/* Slot Recess Outer */}
-        <line
-          x1="7.2"
-          y1="14"
-          x2="20.8"
-          y2="14"
-          stroke="#5B2A4E"
-          strokeWidth="3.4"
-          strokeLinecap="round"
-        />
-        <line
-          x1="14"
-          y1="7.2"
-          x2="14"
-          y2="20.8"
-          stroke="#5B2A4E"
-          strokeWidth="3.4"
-          strokeLinecap="round"
-        />
-        {/* Slot Deep Core Shadow */}
-        <line
-          x1="8.5"
-          y1="14"
-          x2="19.5"
-          y2="14"
-          stroke="#3D1832"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-        <line
-          x1="14"
-          y1="8.5"
-          x2="14"
-          y2="19.5"
-          stroke="#3D1832"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-        {/* Center Indent */}
-        <circle cx="14" cy="14" r="2.2" fill="#3D1832" />
+      {/* Drop shadow */}
+      <g transform="translate(0 1.3)">
+        <path d="M22.98 11.22 L26.22 11.90 L26.22 16.10 L22.98 16.78 L22.31 18.39 L24.13 21.16 L21.16 24.13 L18.39 22.31 L16.78 22.98 L16.10 26.22 L11.90 26.22 L11.22 22.98 L9.61 22.31 L6.84 24.13 L3.87 21.16 L5.69 18.39 L5.02 16.78 L1.78 16.10 L1.78 11.90 L5.02 11.22 L5.69 9.61 L3.87 6.84 L6.84 3.87 L9.61 5.69 L11.22 5.02 L11.90 1.78 L16.10 1.78 L16.78 5.02 L18.39 5.69 L21.16 3.87 L24.13 6.84 L22.31 9.61 Z" fill="#5B2A4E" strokeLinejoin="round" />
       </g>
+      {/* Chunky rounded gear */}
+      <path
+        d="M22.98 11.22 L26.22 11.90 L26.22 16.10 L22.98 16.78 L22.31 18.39 L24.13 21.16 L21.16 24.13 L18.39 22.31 L16.78 22.98 L16.10 26.22 L11.90 26.22 L11.22 22.98 L9.61 22.31 L6.84 24.13 L3.87 21.16 L5.69 18.39 L5.02 16.78 L1.78 16.10 L1.78 11.90 L5.02 11.22 L5.69 9.61 L3.87 6.84 L6.84 3.87 L9.61 5.69 L11.22 5.02 L11.90 1.78 L16.10 1.78 L16.78 5.02 L18.39 5.69 L21.16 3.87 L24.13 6.84 L22.31 9.61 Z"
+        fill="#FF8FB4"
+        stroke="#5B2A4E"
+        strokeWidth="2"
+        strokeLinejoin="round"
+      />
+      <circle cx="14" cy="14" r="6.6" fill="#FFF3F8" stroke="#5B2A4E" strokeWidth="1.8" />
+      {/* Paw print hub */}
+      <ellipse cx="14" cy="15.6" rx="2.3" ry="1.9" fill="#FF6B9A" />
+      <circle cx="11.4" cy="12.9" r="1" fill="#FF6B9A" />
+      <circle cx="13.1" cy="11.6" r="1" fill="#FF6B9A" />
+      <circle cx="14.9" cy="11.6" r="1" fill="#FF6B9A" />
+      <circle cx="16.6" cy="12.9" r="1" fill="#FF6B9A" />
+      {/* Gloss */}
+      <path d="M6.8 9.2 A 8.6 8.6 0 0 1 11 5.6" fill="none" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" opacity="0.9" />
     </svg>
   );
 }
@@ -1061,6 +1013,12 @@ export function AccessoryBadgeIcon({ accessory, size = 22 }: { accessory: CatAcc
           <ellipse cx="12" cy="12" rx="8.5" ry="3.2" fill="none" stroke="#5B2A4E" strokeWidth="3.8" />
           <ellipse cx="12" cy="12" rx="8.5" ry="3.2" fill="none" stroke="#FACC15" strokeWidth="2" />
           <path d="M19.5 5.5 20.2 7.2 21.8 7.8 20.2 8.4 19.5 10 18.8 8.4 17.2 7.8 18.8 7.2Z" fill="#FEF08A" stroke="#5B2A4E" strokeWidth="1.1" />
+        </>
+      ) : accessory === 'party-hat' ? (
+        <>
+          <path d="M6 19.5 12.8 3.2 18.5 19.5Q12.3 21.6 6 19.5Z" fill="#A78BFA" stroke="#5B2A4E" strokeWidth="1.9" strokeLinejoin="round" />
+          <path d="M8.6 13.6 15.8 11.8M7.2 17 17.4 15.2" stroke="#FEF08A" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="12.8" cy="3.4" r="2.4" fill="#FF6B9A" stroke="#5B2A4E" strokeWidth="1.6" />
         </>
       ) : accessory === 'scarf' ? (
         <>
