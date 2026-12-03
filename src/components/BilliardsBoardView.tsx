@@ -351,15 +351,26 @@ export function BilliardsBoardView({
   const nudge = (deg: number) => setAim((a) => rotate(a.x, a.y, deg));
 
   const stopHold = () => {
-    if (holdTimerRef.current !== null) window.clearInterval(holdTimerRef.current);
+    if (holdTimerRef.current !== null) {
+      window.clearInterval(holdTimerRef.current);
+      window.clearTimeout(holdTimerRef.current);
+    }
     holdTimerRef.current = null;
   };
 
-  const startHold = (deg: number) => {
+  // Tap = tiny fine-tune step. Hold = pause, then slow rotation that gently speeds up.
+  const startHold = (dir: number) => {
     if (!canAct) return;
     stopHold();
-    nudge(deg);
-    holdTimerRef.current = window.setInterval(() => nudge(deg), 70);
+    nudge(dir * 0.1);
+    const started = performance.now();
+    holdTimerRef.current = window.setTimeout(() => {
+      holdTimerRef.current = window.setInterval(() => {
+        const held = performance.now() - started - 400;
+        const step = Math.min(0.5, 0.06 + held / 6000);
+        nudge(dir * step);
+      }, 40);
+    }, 400);
   };
 
   const handleShootTap = () => {
@@ -687,7 +698,7 @@ export function BilliardsBoardView({
           className="billiards-nudge-btn sticker-press"
           disabled={!canAct}
           aria-label="Rotate aim left"
-          onPointerDown={() => startHold(-0.35)}
+          onPointerDown={() => startHold(-1)}
           onPointerUp={stopHold}
           onPointerLeave={stopHold}
           onPointerCancel={stopHold}
@@ -703,7 +714,7 @@ export function BilliardsBoardView({
           className="billiards-nudge-btn sticker-press"
           disabled={!canAct}
           aria-label="Rotate aim right"
-          onPointerDown={() => startHold(0.35)}
+          onPointerDown={() => startHold(1)}
           onPointerUp={stopHold}
           onPointerLeave={stopHold}
           onPointerCancel={stopHold}
