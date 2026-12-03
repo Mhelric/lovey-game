@@ -382,7 +382,7 @@ export function BilliardsBoardView({
       showGuide ? computeAimPreview(working.balls, cue.x, cue.y, shownAim.x, shownAim.y) : null,
     [showGuide, working, cue.x, cue.y, shownAim.x, shownAim.y]
   );
-  // Where the cue ball goes next: off the rail, or deflected after contact
+  // Where the cue ball goes next: several rail bounces, or deflected after contact
   const bounce = useMemo(() => {
     if (!preview) return null;
     const eps = 0.05;
@@ -397,20 +397,31 @@ export function BilliardsBoardView({
       if (l < 0.08) return null;
       dx /= l;
       dy /= l;
-    } else {
-      if (preview.endX <= BALL_R + eps || preview.endX >= TABLE_W - BALL_R - eps) dx = -dx;
-      if (preview.endY <= BALL_R + eps || preview.endY >= TABLE_H - BALL_R - eps) dy = -dy;
     }
     const others = working.balls.filter((b) => b !== preview.hitBall);
-    const next = computeAimPreview(others, preview.endX, preview.endY, dx, dy);
-    const len = Math.hypot(next.endX - preview.endX, next.endY - preview.endY);
-    const maxLen = preview.hitBall ? 12 : 40;
-    const k = len > maxLen ? maxLen / len : 1;
-    return {
-      x: preview.endX + (next.endX - preview.endX) * k,
-      y: preview.endY + (next.endY - preview.endY) * k,
-      showGhost: k === 1,
-    };
+    const pts: { x: number; y: number }[] = [];
+    let x = preview.endX;
+    let y = preview.endY;
+    let budget = preview.hitBall ? 18 : 140;
+    let hitBall = !!preview.hitBall;
+    for (let i = 0; i < 4 && budget > 0 && !hitBall; i++) {
+      if (!preview.hitBall || i > 0) {
+        if (x <= BALL_R + eps || x >= TABLE_W - BALL_R - eps) dx = -dx;
+        if (y <= BALL_R + eps || y >= TABLE_H - BALL_R - eps) dy = -dy;
+      }
+      const next = computeAimPreview(others, x, y, dx, dy);
+      const len = Math.hypot(next.endX - x, next.endY - y);
+      if (len < 0.01) break;
+      const k = len > budget ? budget / len : 1;
+      x += (next.endX - x) * k;
+      y += (next.endY - y) * k;
+      budget -= len * k;
+      pts.push({ x, y });
+      if (next.hitBall && k === 1) hitBall = true;
+      if (preview.hitBall) break;
+    }
+    if (!pts.length) return null;
+    return { pts, end: pts[pts.length - 1], hitBall };
   }, [preview, shownAim.x, shownAim.y, working]);
 
   const aimDeg = (Math.atan2(shownAim.y, shownAim.x) * 180) / Math.PI;
@@ -571,21 +582,22 @@ export function BilliardsBoardView({
               />
               {bounce && (
                 <>
-                  <line
-                    x1={preview.endX}
-                    y1={preview.endY}
-                    x2={bounce.x}
-                    y2={bounce.y}
+                  <polyline
+                    points={[{ x: preview.endX, y: preview.endY }, ...bounce.pts]
+                      .map((p) => `${p.x},${p.y}`)
+                      .join(' ')}
+                    fill="none"
                     stroke="#ffffff"
                     stroke-opacity={0.5}
                     stroke-width={0.26}
                     stroke-dasharray="0.7 0.7"
                     stroke-linecap="round"
+                    stroke-linejoin="round"
                   />
-                  {bounce.showGhost && !preview.hitBall && (
+                  {!preview.hitBall && bounce.hitBall && (
                     <circle
-                      cx={bounce.x}
-                      cy={bounce.y}
+                      cx={bounce.end.x}
+                      cy={bounce.end.y}
                       r={BALL_R}
                       fill="none"
                       stroke="#ffffff"
