@@ -393,6 +393,16 @@ export type RealtimeBroadcastEvent =
       sender: PlayerSlot;
     }
   | {
+      type: 'billiards_aim';
+      sender: PlayerSlot;
+      shotCount: number;
+      aimX: number;
+      aimY: number;
+      cueX: number;
+      cueY: number;
+      charging: boolean;
+    }
+  | {
       type: 'auto_move_notice';
       moverName: string;
       sender: PlayerSlot;

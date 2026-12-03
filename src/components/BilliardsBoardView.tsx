@@ -39,6 +39,18 @@ interface BilliardsBoardViewProps {
   isPaused?: boolean;
   onCommitState: (next: BilliardsGameState) => void;
   onAnimatingChange?: (animating: boolean) => void;
+  /** Opponent's live aim (online play) so the waiting player can watch it */
+  remoteAim?: RemoteAim | null;
+  onAimChange?: (aim: RemoteAim) => void;
+}
+
+export interface RemoteAim {
+  shotCount: number;
+  aimX: number;
+  aimY: number;
+  cueX: number;
+  cueY: number;
+  charging: boolean;
 }
 
 const BALL_COLORS = ['#FFFDF5', '#F5C518', '#1E5BD6', '#E03131', '#7B3FB5', '#F76707', '#2B8A3E', '#8B1E1E', '#1A1A1A'];
@@ -91,6 +103,8 @@ export function BilliardsBoardView({
   isPaused = false,
   onCommitState,
   onAnimatingChange,
+  remoteAim = null,
+  onAimChange,
 }: BilliardsBoardViewProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const ballRefs = useRef<(SVGGElement | null)[]>([]);
@@ -113,9 +127,46 @@ export function BilliardsBoardView({
 
   const isMyTurn = passAndPlay || gameState.turn === mySlot;
   const canAct = isMyTurn && !isReplaying && !gameState.winner && !isPaused;
-  const working = placed && placed.shotCount === gameState.shotCount ? placed : gameState;
+  const localWorking = placed && placed.shotCount === gameState.shotCount ? placed : gameState;
+  // Watching the opponent line up their shot (online only)
+  const watching =
+    !isMyTurn &&
+    !isReplaying &&
+    !gameState.winner &&
+    !!remoteAim &&
+    remoteAim.shotCount === gameState.shotCount;
+  const working = useMemo(() => {
+    if (!watching || !remoteAim || !gameState.ballInHand) return localWorking;
+    return {
+      ...localWorking,
+      balls: localWorking.balls.map((b) =>
+        b.n === 0 ? { ...b, x: remoteAim.cueX, y: remoteAim.cueY } : b
+      ),
+    };
+  }, [watching, remoteAim, localWorking, gameState.ballInHand]);
   const renderBalls = isReplaying && gameState.lastShot ? gameState.lastShot.startBalls : working.balls;
   const cue = renderBalls.find((b) => b.n === 0)!;
+  const shownAim = watching && remoteAim ? { x: remoteAim.aimX, y: remoteAim.aimY } : aim;
+  const showGuide = canAct || watching;
+  const remoteCharging = watching && !!remoteAim?.charging;
+  const swinging = charging || remoteCharging;
+
+  // Share my aim / cue placement / charge with the partner while it's my turn
+  useEffect(() => {
+    if (!canAct || passAndPlay || !onAimChange) return;
+    onAimChange({
+      shotCount: gameState.shotCount,
+      aimX: aim.x,
+      aimY: aim.y,
+      cueX: cue.x,
+      cueY: cue.y,
+      charging,
+    });
+  }, [canAct, passAndPlay, aim.x, aim.y, cue.x, cue.y, charging, gameState.shotCount]);
+
+  useEffect(() => {
+    if (remoteCharging) chargeStartRef.current = performance.now();
+  }, [remoteCharging]);
 
   const nameOf = (s: PlayerSlot) => (s === 'p1' ? p1Avatar.name : p2Avatar.name);
 
@@ -229,7 +280,7 @@ export function BilliardsBoardView({
 
   // Power meter swing while charging
   useEffect(() => {
-    if (!charging) {
+    if (!swinging) {
       if (powerFillRef.current) powerFillRef.current.style.transform = 'scaleX(0)';
       if (cuePullRef.current) cuePullRef.current.setAttribute('transform', 'translate(0 0)');
       return;
@@ -243,7 +294,7 @@ export function BilliardsBoardView({
     };
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
-  }, [charging]);
+  }, [swinging]);
 
   useEffect(() => () => stopHold(), []);
 
@@ -327,10 +378,42 @@ export function BilliardsBoardView({
   };
 
   const preview = useMemo(
-    () => (canAct ? computeAimPreview(working.balls, cue.x, cue.y, aim.x, aim.y) : null),
-    [canAct, working, cue.x, cue.y, aim.x, aim.y]
+    () =>
+      showGuide ? computeAimPreview(working.balls, cue.x, cue.y, shownAim.x, shownAim.y) : null,
+    [showGuide, working, cue.x, cue.y, shownAim.x, shownAim.y]
   );
-  const aimDeg = (Math.atan2(aim.y, aim.x) * 180) / Math.PI;
+  // Where the cue ball goes next: off the rail, or deflected after contact
+  const bounce = useMemo(() => {
+    if (!preview) return null;
+    const eps = 0.05;
+    let dx = shownAim.x;
+    let dy = shownAim.y;
+    if (preview.hitBall) {
+      // Cue ball travels along the tangent line after striking an object ball
+      const dot = dx * preview.objDirX + dy * preview.objDirY;
+      dx -= dot * preview.objDirX;
+      dy -= dot * preview.objDirY;
+      const l = Math.hypot(dx, dy);
+      if (l < 0.08) return null;
+      dx /= l;
+      dy /= l;
+    } else {
+      if (preview.endX <= BALL_R + eps || preview.endX >= TABLE_W - BALL_R - eps) dx = -dx;
+      if (preview.endY <= BALL_R + eps || preview.endY >= TABLE_H - BALL_R - eps) dy = -dy;
+    }
+    const others = working.balls.filter((b) => b !== preview.hitBall);
+    const next = computeAimPreview(others, preview.endX, preview.endY, dx, dy);
+    const len = Math.hypot(next.endX - preview.endX, next.endY - preview.endY);
+    const maxLen = preview.hitBall ? 12 : 40;
+    const k = len > maxLen ? maxLen / len : 1;
+    return {
+      x: preview.endX + (next.endX - preview.endX) * k,
+      y: preview.endY + (next.endY - preview.endY) * k,
+      showGhost: k === 1,
+    };
+  }, [preview, shownAim.x, shownAim.y, working]);
+
+  const aimDeg = (Math.atan2(shownAim.y, shownAim.x) * 180) / Math.PI;
 
   const groupFor = (s: PlayerSlot) => (s === 'p1' ? gameState.p1Group : gameState.p2Group);
 
@@ -367,7 +450,11 @@ export function BilliardsBoardView({
   };
 
   const hint = !isMyTurn
-    ? `Waiting for ${nameOf(gameState.turn)} to shoot…`
+    ? remoteCharging
+      ? `${nameOf(gameState.turn)} is charging the shot!`
+      : watching
+      ? `${nameOf(gameState.turn)} is lining up a shot…`
+      : `Waiting for ${nameOf(gameState.turn)} to shoot…`
     : charging
     ? 'Tap STRIKE to shoot!'
     : working.ballInHand
@@ -482,6 +569,33 @@ export function BilliardsBoardView({
                 stroke-opacity={0.85}
                 stroke-width={0.3}
               />
+              {bounce && (
+                <>
+                  <line
+                    x1={preview.endX}
+                    y1={preview.endY}
+                    x2={bounce.x}
+                    y2={bounce.y}
+                    stroke="#ffffff"
+                    stroke-opacity={0.5}
+                    stroke-width={0.26}
+                    stroke-dasharray="0.7 0.7"
+                    stroke-linecap="round"
+                  />
+                  {bounce.showGhost && !preview.hitBall && (
+                    <circle
+                      cx={bounce.x}
+                      cy={bounce.y}
+                      r={BALL_R}
+                      fill="none"
+                      stroke="#ffffff"
+                      stroke-opacity={0.45}
+                      stroke-width={0.22}
+                      stroke-dasharray="0.5 0.5"
+                    />
+                  )}
+                </>
+              )}
               {preview.hitBall && (
                 <line
                   x1={preview.hitBall.x}
@@ -535,8 +649,8 @@ export function BilliardsBoardView({
             </g>
           ))}
 
-          {/* Cue stick */}
-          {canAct && (
+          {/* Cue stick (mine, or the opponent's while I watch) */}
+          {showGuide && (
             <g transform={`translate(${cue.x} ${cue.y}) rotate(${aimDeg})`} pointer-events="none">
               <g ref={cuePullRef}>
                 <rect x={-BALL_R - 0.8 - 34} y={-0.42} width={34} height={0.84} rx={0.4} fill="#E9C38C" stroke="#5B2A4E" stroke-width={0.18} />

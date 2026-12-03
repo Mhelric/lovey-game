@@ -310,6 +310,8 @@ const loadStorageJson = <T,>(k: string): T | null => {
 
 const STORAGE_ONE_PHONE_SAVESTATE_PREFIX = 'lovey_1phone_savestate_';
 const STORAGE_ONE_PHONE_SESSION = 'lovey_1phone_session';
+type BilliardsAimEvent = Extract<RealtimeBroadcastEvent, { type: 'billiards_aim' }>;
+
 export type JoinAttemptResult = 'ok' | 'self' | 'not_found' | 'full';
 
 const STORAGE_ONE_PHONE_P2_KEY = 'lovey_1phone_p2_avatar';
@@ -841,6 +843,9 @@ export function App() {
 
   // Turn timer is turned OFF by default as requested
   const [timerEnabled, setTimerEnabled] = useState<boolean>(false);
+  const [remoteBilliardsAim, setRemoteBilliardsAim] = useState<BilliardsAimEvent | null>(null);
+  const lastAimSentRef = useRef(0);
+  const pendingAimRef = useRef<number | null>(null);
   const [timerDurationSec, setTimerDurationSec] = useState<number>(() => {
     const saved = localStorage.getItem('lovey_timer_duration');
     return saved ? Math.max(10, Math.min(60, parseInt(saved, 10))) : 20;
@@ -1303,6 +1308,8 @@ export function App() {
           if (typeof event.passAndPlay === 'boolean') {
             setPassAndPlay(event.passAndPlay);
           }
+        } else if (event.type === 'billiards_aim') {
+          if (event.sender !== mySlotRef.current) setRemoteBilliardsAim(event);
         } else if (event.type === 'auto_move_notice') {
           const notice = `${event.moverName} was inactive - Auto-moved!`;
           setAutoMoveNotice(notice);
@@ -2371,6 +2378,7 @@ export function App() {
     if (
       !timerEnabled ||
       roomData.current_mode === 'pawpals' ||
+      roomData.current_mode === 'billiards' ||
       activeScreen !== 'play' ||
       currentWinner ||
       isShufflingActive ||
@@ -2490,6 +2498,7 @@ export function App() {
   useEffect(() => {
     if (
       !timerEnabled ||
+      roomData.current_mode === 'billiards' ||
       activeScreen !== 'play' ||
       currentWinner ||
       isShufflingActive ||
@@ -2517,6 +2526,7 @@ export function App() {
   }, [
     timeRemaining,
     timerEnabled,
+    roomData.current_mode,
     activeScreen,
     currentWinner,
     isShufflingActive,
@@ -2629,7 +2639,7 @@ export function App() {
               )}
             </div>
 
-            {timerEnabled ? (
+            {timerEnabled && roomData.current_mode !== 'billiards' ? (
               <div
                 className={`ingame-timer-badge ${timeRemaining <= 5 && !isGamePaused ? 'urgent' : ''} ${isGamePaused ? 'paused' : ''}`}
                 title={isGamePaused ? 'Turn Timer: Paused' : `Turn Timer: ${Math.max(0, timeRemaining)}s remaining`}
@@ -2738,6 +2748,23 @@ export function App() {
                   isPaused={isGamePaused || isShufflingActive}
                   onCommitState={handleCommitBilliardsState}
                   onAnimatingChange={setBilliardsAnimating}
+                  remoteAim={passAndPlay ? null : remoteBilliardsAim}
+                  onAimChange={(a: Omit<BilliardsAimEvent, 'type' | 'sender'>) => {
+                    if (passAndPlay) return;
+                    const send = () => {
+                      lastAimSentRef.current = Date.now();
+                      pendingAimRef.current = null;
+                      channelRef.current?.sendBroadcast({
+                        type: 'billiards_aim',
+                        sender: mySlotRef.current,
+                        ...a,
+                      });
+                    };
+                    if (pendingAimRef.current !== null) window.clearTimeout(pendingAimRef.current);
+                    const wait = 90 - (Date.now() - lastAimSentRef.current);
+                    if (wait <= 0) send();
+                    else pendingAimRef.current = window.setTimeout(send, wait);
+                  }}
                 />
               ) : null
             ) : roomData.current_mode === 'pawpals' ? (
