@@ -965,7 +965,7 @@ export function CatCustomizerModal({
                   color="sky"
                   icon={<BilliardsBallIcon size={16} />}
                   title="Aim, Charge &amp; Strike"
-                  desc="Tap or slide on the table to aim (fine-tune with ⟲ ⟳). Tap SHOOT to swing the power meter, then tap STRIKE to hit. Sink a ball of your group to shoot again!"
+                  desc="Swipe on the table to aim (fine-tune with ⟲ ⟳). Tap SHOOT to swing the power meter, then tap STRIKE to hit. Sink a ball of your group to shoot again!"
                 />
                 <RuleRow
                   color="purple"

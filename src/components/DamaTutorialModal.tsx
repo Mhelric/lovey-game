@@ -127,7 +127,7 @@ const BILLIARDS_STEPS: readonly TutorialStep[] = [
     badge: 'Cat Billiards • Step 1 of 3',
     title: 'Aim, Charge & Strike',
     description:
-      'Tap or slide on the table to aim — the dotted line shows where the cue ball goes. Fine-tune with ⟲ ⟳, tap SHOOT to swing the power meter, then STRIKE!',
+      'Swipe on the table to aim — the dotted line shows where the cue ball goes. Fine-tune with ⟲ ⟳, tap SHOOT to swing the power meter, then STRIKE!',
     tip: 'The yellow line shows where the object ball will roll after contact.',
   },
   {

@@ -111,6 +111,13 @@ export function BilliardsBoardView({
   const cuePullRef = useRef<SVGGElement | null>(null);
   const powerFillRef = useRef<HTMLDivElement | null>(null);
   const draggingCueRef = useRef(false);
+  const swipeRef = useRef<{
+    startAng: number;
+    aimAng: number;
+    sx: number;
+    sy: number;
+    active: boolean;
+  } | null>(null);
   const rafRef = useRef<number | null>(null);
   const holdTimerRef = useRef<number | null>(null);
   const chargeStartRef = useRef(0);
@@ -309,14 +316,6 @@ export function BilliardsBoardView({
     return { x: p.x, y: p.y };
   };
 
-  const aimAt = (x: number, y: number) => {
-    const dx = x - cue.x;
-    const dy = y - cue.y;
-    const l = Math.sqrt(dx * dx + dy * dy);
-    if (l < 0.6) return;
-    setAim({ x: dx / l, y: dy / l });
-  };
-
   const tryPlace = (x: number, y: number) => {
     const next = placeCueBall(working, x, y);
     if (next) setPlaced(next);
@@ -333,19 +332,41 @@ export function BilliardsBoardView({
       return;
     }
     draggingCueRef.current = false;
-    aimAt(p.x, p.y);
+    // Don't jump the aim on tap: remember where the swipe started instead
+    swipeRef.current = {
+      startAng: Math.atan2(p.y - cue.y, p.x - cue.x),
+      aimAng: Math.atan2(aim.y, aim.x),
+      sx: p.x,
+      sy: p.y,
+      active: false,
+    };
   };
 
   const handlePointerMove = (e: PointerEvent) => {
     if (!canAct || e.buttons === 0) return;
     const p = toTable(e.clientX, e.clientY);
     if (!p) return;
-    if (draggingCueRef.current) tryPlace(p.x, p.y);
-    else aimAt(p.x, p.y);
+    if (draggingCueRef.current) {
+      tryPlace(p.x, p.y);
+      return;
+    }
+    const sw = swipeRef.current;
+    if (!sw) return;
+    if (!sw.active) {
+      if ((p.x - sw.sx) ** 2 + (p.y - sw.sy) ** 2 < 1.2 * 1.2) return;
+      sw.active = true;
+    }
+    // Rotate the aim by how far the finger swiped around the cue ball
+    let delta = Math.atan2(p.y - cue.y, p.x - cue.x) - sw.startAng;
+    if (delta > Math.PI) delta -= 2 * Math.PI;
+    if (delta < -Math.PI) delta += 2 * Math.PI;
+    const ang = sw.aimAng + delta;
+    setAim({ x: Math.cos(ang), y: Math.sin(ang) });
   };
 
   const handlePointerUp = () => {
     draggingCueRef.current = false;
+    swipeRef.current = null;
   };
 
   const nudge = (deg: number) => setAim((a) => rotate(a.x, a.y, deg));
@@ -481,9 +502,9 @@ export function BilliardsBoardView({
     ? 'Tap STRIKE to shoot!'
     : working.ballInHand
     ? working.isBreak
-      ? 'Drag cue ball behind the line • Tap to aim'
-      : 'Ball in hand! Drag the cue ball • Tap to aim'
-    : 'Tap or slide on the table to aim';
+      ? 'Drag cue ball behind the line • Swipe to aim'
+      : 'Ball in hand! Drag the cue ball • Swipe to aim'
+    : 'Swipe on the table to aim';
 
   return (
     <div className="billiards-stage">
