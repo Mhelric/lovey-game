@@ -56,7 +56,6 @@ interface HomeMenuViewProps {
   onSaveOnePhoneP2Avatar?: (avatar: CatAvatarConfig) => void;
   hasSaved1PhoneDama?: boolean;
   hasSaved1PhoneSnakes?: boolean;
-  hasSaved1PhoneUno?: boolean;
   hasSaved1PhoneDoodle?: boolean;
   hasSaved1PhoneBilliards?: boolean;
   saved1PhoneSnakesMaxTile?: SnakesMaxTile;
@@ -100,7 +99,6 @@ export function HomeMenuView({
   onSaveOnePhoneP2Avatar,
   hasSaved1PhoneDama = false,
   hasSaved1PhoneSnakes = false,
-  hasSaved1PhoneUno = false,
   hasSaved1PhoneDoodle = false,
   hasSaved1PhoneBilliards = false,
   saved1PhoneSnakesMaxTile = 100,
@@ -207,7 +205,7 @@ export function HomeMenuView({
 
   const hasSavedMode = (mode: GameMode, tiles: SnakesMaxTile) => {
     if (mode === 'dama') return passAndPlay ? !!hasSaved1PhoneDama : !!(hasSavedDama && isJoined);
-    if (mode === 'uno') return passAndPlay ? !!hasSaved1PhoneUno : !!(hasSavedUno && isJoined);
+    if (mode === 'uno') return !passAndPlay && !!(hasSavedUno && isJoined);
     if (mode === 'doodle') return passAndPlay ? !!hasSaved1PhoneDoodle : !!(hasSavedDoodle && isJoined);
     if (mode === 'pawpals') return !passAndPlay && !!(hasSavedPawPals && isJoined);
     if (mode === 'billiards') return passAndPlay ? !!hasSaved1PhoneBilliards : !!(hasSavedBilliards && isJoined);
@@ -217,7 +215,7 @@ export function HomeMenuView({
 
   const handleGameCardClick = (mode: GameMode, tiles: SnakesMaxTile = snakesTiles) => {
     if (isOnlineSolo) return;
-    if (mode === 'pawpals' && passAndPlay) return;
+    if ((mode === 'pawpals' || mode === 'uno') && passAndPlay) return;
     playTapPop();
     if (hasSavedMode(mode, tiles)) {
       setSavedConfirmState({ mode, snakesTiles: tiles });
@@ -924,16 +922,16 @@ export function HomeMenuView({
                 <span className="role-sub-label">3D Filipino Checkers</span>
               </button>
 
-              {/* 2. Cat Uno Card */}
+              {/* 2. Cat Uno Card (2 phones only — keeps hands secret) */}
               <button
                 type="button"
-                className={`game-pick-btn uno-pick sticker-press ${isOnlineSolo ? 'disabled-pick' : ''}`}
-                disabled={isOnlineSolo}
+                className={`game-pick-btn uno-pick sticker-press ${isOnlineSolo || passAndPlay ? 'disabled-pick' : ''}`}
+                disabled={isOnlineSolo || passAndPlay}
                 onClick={() => handleGameCardClick('uno')}
               >
                 <UnoCardsIcon size={26} />
                 <span className="role-main-label">Cat Uno</span>
-                <span className="role-sub-label">2P Stacking Rules</span>
+                <span className="role-sub-label">{passAndPlay ? '2 Phones Only' : '2P Stacking Rules'}</span>
               </button>
 
               {/* 3. Doodle Clash Card */}

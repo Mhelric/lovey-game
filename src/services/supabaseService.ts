@@ -218,6 +218,21 @@ export async function upsertActiveMatch<T = Record<string, unknown>>(
   }
 }
 
+export async function deleteActiveMatch(roomCode: string): Promise<void> {
+  const code = normalizeRoomCode(roomCode);
+  try {
+    await fetch(
+      `${REST_BASE}/active_matches?room_code=eq.${encodeURIComponent(code)}`,
+      {
+        method: 'DELETE',
+        headers: getHeaders(),
+      }
+    );
+  } catch {
+    // Ignored when offline
+  }
+}
+
 export async function recordMatchWinInDb(
   room: CoupleRoomRow,
   gameMode: GameMode,

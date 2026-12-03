@@ -12,7 +12,16 @@ export type CatBreedId =
   | 'white-persian'
   | 'strawberry-cat';
 
-export type CatAccessoryId = 'none' | 'crown' | 'ribbon' | 'sakura' | 'sunglasses';
+export type CatAccessoryId =
+  | 'none'
+  | 'crown'
+  | 'ribbon'
+  | 'sakura'
+  | 'sunglasses'
+  | 'beret'
+  | 'headphones'
+  | 'halo'
+  | 'scarf';
 
 export type ReactionStickerId = 'love' | 'joy' | 'cry' | 'paws' | 'fish' | 'heart';
 

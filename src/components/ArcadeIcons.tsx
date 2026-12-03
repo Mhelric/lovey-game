@@ -1043,6 +1043,31 @@ export function AccessoryBadgeIcon({ accessory, size = 22 }: { accessory: CatAcc
           <line x1="4" y1="10.2" x2="6.5" y2="13" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" />
           <line x1="15.5" y1="10.2" x2="18" y2="13" stroke="#ffffff" strokeWidth="1.4" strokeLinecap="round" />
         </>
+      ) : accessory === 'beret' ? (
+        <>
+          <path d="M3.2 15.2C3 9.5 8 7 12.5 7.2c4.5.2 8.7 2.8 8.2 8-4.5 1.3-13 1.3-17.5 0Z" fill="#FF6B9A" stroke="#5B2A4E" strokeWidth="1.9" strokeLinejoin="round" />
+          <path d="M5 15.3Q12 16.9 19 15.3" fill="none" stroke="#C2456B" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M12.2 7.2 13.4 4.5" stroke="#5B2A4E" strokeWidth="2" strokeLinecap="round" />
+        </>
+      ) : accessory === 'headphones' ? (
+        <>
+          <path d="M4.5 14C4.5 6.8 19.5 6.8 19.5 14" fill="none" stroke="#5B2A4E" strokeWidth="3.4" strokeLinecap="round" />
+          <path d="M4.5 14C4.5 6.8 19.5 6.8 19.5 14" fill="none" stroke="#7DD3FC" strokeWidth="1.6" strokeLinecap="round" />
+          <rect x="2.2" y="12.5" width="4.4" height="7" rx="2" fill="#38BDF8" stroke="#5B2A4E" strokeWidth="1.8" />
+          <rect x="17.4" y="12.5" width="4.4" height="7" rx="2" fill="#38BDF8" stroke="#5B2A4E" strokeWidth="1.8" />
+        </>
+      ) : accessory === 'halo' ? (
+        <>
+          <ellipse cx="12" cy="12" rx="8.5" ry="3.2" fill="none" stroke="#5B2A4E" strokeWidth="3.8" />
+          <ellipse cx="12" cy="12" rx="8.5" ry="3.2" fill="none" stroke="#FACC15" strokeWidth="2" />
+          <path d="M19.5 5.5 20.2 7.2 21.8 7.8 20.2 8.4 19.5 10 18.8 8.4 17.2 7.8 18.8 7.2Z" fill="#FEF08A" stroke="#5B2A4E" strokeWidth="1.1" />
+        </>
+      ) : accessory === 'scarf' ? (
+        <>
+          <path d="M10 12.2 8.5 20.5 12 19.3 15.5 20.5 14 12.2Z" fill="#34D399" stroke="#5B2A4E" strokeWidth="1.8" strokeLinejoin="round" />
+          <path d="M3.5 8.5Q12 12 20.5 8.5Q21 12.5 18.8 13.6Q12 16 5.2 13.6Q3 12.5 3.5 8.5Z" fill="#6EE7B7" stroke="#5B2A4E" strokeWidth="1.8" strokeLinejoin="round" />
+          <rect x="9.5" y="10.2" width="5" height="3.8" rx="1.6" fill="#34D399" stroke="#5B2A4E" strokeWidth="1.6" />
+        </>
       ) : (
         <>
           <ellipse cx="12" cy="15" rx="4.2" ry="3.4" fill="#FFE5EC" stroke="#5B2A4E" strokeWidth="1.9" />

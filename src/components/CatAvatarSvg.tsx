@@ -118,6 +118,10 @@ export const CAT_ACCESSORIES: readonly {
   { id: 'ribbon', label: 'Ribbon' },
   { id: 'sakura', label: 'Sakura' },
   { id: 'sunglasses', label: 'Shades' },
+  { id: 'beret', label: 'Beret' },
+  { id: 'headphones', label: 'Headset' },
+  { id: 'halo', label: 'Halo' },
+  { id: 'scarf', label: 'Scarf' },
 ] as const;
 
 export function getCatBreedMeta(breed: CatBreedId): CatBreedMeta {
@@ -687,6 +691,157 @@ export function CatAvatarSvg({
                 y2="21.5"
                 stroke="#ffbe0b"
                 strokeWidth="1.8"
+              />
+            </g>
+          )}
+
+          {effectiveAccessory === 'beret' && (
+            <g transform="translate(24, 9.2) rotate(-7)">
+              <path
+                d="M -9 2.4 C -9.2 -2.2, -3.8 -4.4, 0.5 -4.1 C 5.4 -3.9, 9.2 -1.8, 8.4 2.4 C 3.8 3.5, -4.2 3.5, -9 2.4 Z"
+                fill="#FF6B9A"
+                stroke="#5B2A4E"
+                strokeWidth="1.2"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M -7.6 2.1 Q 0 3.3 7.6 2.1"
+                fill="none"
+                stroke="#C2456B"
+                strokeWidth="1.35"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 0 -4.1 L 1.1 -6.1"
+                fill="none"
+                stroke="#5B2A4E"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+              />
+              <ellipse
+                cx="-3"
+                cy="-1.4"
+                rx="2.3"
+                ry="0.85"
+                transform="rotate(-12 -3 -1.4)"
+                fill="rgba(255, 255, 255, 0.45)"
+              />
+            </g>
+          )}
+
+          {effectiveAccessory === 'headphones' && (
+            <g>
+              <path
+                d="M 7.8 21 C 7.4 8.2, 40.6 8.2, 40.2 21"
+                fill="none"
+                stroke="#5B2A4E"
+                strokeWidth="3.2"
+                strokeLinecap="round"
+              />
+              <path
+                d="M 7.8 21 C 7.4 8.2, 40.6 8.2, 40.2 21"
+                fill="none"
+                stroke="#7DD3FC"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+              {[6.2, 37.8].map((rx, i) => (
+                <g key={rx}>
+                  <rect
+                    x={rx}
+                    y="17.8"
+                    width="4"
+                    height="7.4"
+                    rx="2"
+                    fill="#38BDF8"
+                    stroke="#5B2A4E"
+                    strokeWidth="1.15"
+                  />
+                  <rect
+                    x={i === 0 ? rx + 1.1 : rx + 0.9}
+                    y="19.6"
+                    width="1.9"
+                    height="3.8"
+                    rx="0.95"
+                    fill="#FF8FAB"
+                  />
+                </g>
+              ))}
+            </g>
+          )}
+
+          {effectiveAccessory === 'halo' && (
+            <g>
+              <ellipse
+                cx="24"
+                cy="4.2"
+                rx="8.6"
+                ry="2.5"
+                fill="none"
+                stroke="#FEF08A"
+                strokeWidth="3.4"
+                opacity="0.78"
+              />
+              <ellipse
+                cx="24"
+                cy="4.2"
+                rx="8.2"
+                ry="2.2"
+                fill="none"
+                stroke="#5B2A4E"
+                strokeWidth="2.4"
+              />
+              <ellipse
+                cx="24"
+                cy="4.2"
+                rx="8.2"
+                ry="2.2"
+                fill="none"
+                stroke="#FACC15"
+                strokeWidth="1.35"
+              />
+              <path
+                d="M 12.8 2.2 L 13.4 3.5 L 14.7 4 L 13.4 4.5 L 12.8 5.8 L 12.2 4.5 L 10.9 4 L 12.2 3.5 Z"
+                fill="#FEF08A"
+                stroke="#5B2A4E"
+                strokeWidth="0.6"
+              />
+            </g>
+          )}
+
+          {effectiveAccessory === 'scarf' && (
+            <g>
+              <path
+                d="M 22.2 31.8 L 21.4 39.2 L 24 38.2 L 26.6 39.2 L 25.8 31.8 Z"
+                fill="#34D399"
+                stroke="#5B2A4E"
+                strokeWidth="1.05"
+                strokeLinejoin="round"
+              />
+              <line
+                x1="22.1"
+                y1="36.2"
+                x2="25.9"
+                y2="36.2"
+                stroke="#FEF08A"
+                strokeWidth="1.2"
+              />
+              <path
+                d="M 12.6 28.8 Q 24 32.5 35.4 28.8 Q 36 31.5 34 32.5 Q 24 35.4 14 32.5 Q 12 31.5 12.6 28.8 Z"
+                fill="#6EE7B7"
+                stroke="#5B2A4E"
+                strokeWidth="1.15"
+                strokeLinejoin="round"
+              />
+              <rect
+                x="21.4"
+                y="30.2"
+                width="5.2"
+                height="3.4"
+                rx="1.6"
+                fill="#34D399"
+                stroke="#5B2A4E"
+                strokeWidth="1.05"
               />
             </g>
           )}

@@ -78,6 +78,7 @@ import {
 import {
   checkCoupleRoomExists,
   CoupleRealtimeChannel,
+  deleteActiveMatch,
   fetchActiveMatch,
   fetchOrCreateCoupleRoom,
   normalizeRoomCode,
@@ -354,6 +355,17 @@ function loadLocalGameSavestate<T>(
   return (
     loadStorageJson<{ state?: T }>(key)?.state ?? null
   );
+}
+
+function clearLocalGameSavestate(r: string, m: GameMode, is1Phone = false): void {
+  const key = is1Phone
+    ? `${STORAGE_ONE_PHONE_SAVESTATE_PREFIX}${m}`
+    : `${STORAGE_SAVESTATE_PREFIX}${normalizeRoomCode(r)}_${m}`;
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 function saveLocalActiveSession(
@@ -870,26 +882,35 @@ export function App() {
   const roomDataRef = useRef<CoupleRoomRow>(roomData);
   roomDataRef.current = roomData;
 
-  // Automatically persist per-game savestates & active screen to localStorage on every move
+  // Automatically persist per-game savestates when active (and remove when idle/finished)
   useEffect(() => {
-    saveLocalGameSavestate(roomCode, 'dama', damaState, passAndPlay);
+    if (isDamaMatchActive(damaState)) saveLocalGameSavestate(roomCode, 'dama', damaState, passAndPlay);
+    else clearLocalGameSavestate(roomCode, 'dama', passAndPlay);
   }, [roomCode, damaState, passAndPlay]);
 
   useEffect(() => {
-    saveLocalGameSavestate(roomCode, 'snakes', snakesState, passAndPlay);
+    if (isSnakesMatchActive(snakesState)) saveLocalGameSavestate(roomCode, 'snakes', snakesState, passAndPlay);
+    else clearLocalGameSavestate(roomCode, 'snakes', passAndPlay);
   }, [roomCode, snakesState, passAndPlay]);
 
   useEffect(() => {
-    saveLocalGameSavestate(roomCode, 'uno', unoState, passAndPlay);
-    saveLocalGameSavestate(roomCode, 'doodle', doodleState, passAndPlay);
+    if (!passAndPlay && isUnoMatchActive(unoState)) saveLocalGameSavestate(roomCode, 'uno', unoState, false);
+    else clearLocalGameSavestate(roomCode, 'uno', passAndPlay);
+  }, [roomCode, unoState, passAndPlay]);
+
+  useEffect(() => {
+    if (isDoodleMatchActive(doodleState)) saveLocalGameSavestate(roomCode, 'doodle', doodleState, passAndPlay);
+    else clearLocalGameSavestate(roomCode, 'doodle', passAndPlay);
   }, [roomCode, doodleState, passAndPlay]);
 
   useEffect(() => {
-    saveLocalGameSavestate(roomCode, 'billiards', billiardsState, passAndPlay);
+    if (isBilliardsMatchActive(billiardsState)) saveLocalGameSavestate(roomCode, 'billiards', billiardsState, passAndPlay);
+    else clearLocalGameSavestate(roomCode, 'billiards', passAndPlay);
   }, [roomCode, billiardsState, passAndPlay]);
 
   useEffect(() => {
-    if (!passAndPlay) saveLocalGameSavestate(roomCode, 'pawpals', pawpalsState, false);
+    if (!passAndPlay && isPawPalsMatchActive(pawpalsState)) saveLocalGameSavestate(roomCode, 'pawpals', pawpalsState, false);
+    else clearLocalGameSavestate(roomCode, 'pawpals', false);
   }, [roomCode, pawpalsState, passAndPlay]);
 
   useEffect(() => {
@@ -1592,17 +1613,95 @@ export function App() {
     setRoomCode(hostRoom);
   };
 
-  const handleExitToMenu = () => {
+  const persistCurrentMatchBeforeLeave = async (mode: GameMode) => {
+    const snap =
+      mode === 'dama'
+        ? { seed: damaStateRef.current.matchSeed ?? 0, turn: damaStateRef.current.turn, state: damaStateRef.current, winner: damaStateRef.current.winner, active: isDamaMatchActive(damaStateRef.current) }
+        : mode === 'snakes'
+        ? { seed: snakesStateRef.current.boardSeed, turn: snakesStateRef.current.turn, state: snakesStateRef.current, winner: snakesStateRef.current.winner, active: isSnakesMatchActive(snakesStateRef.current) }
+        : mode === 'uno'
+        ? { seed: unoStateRef.current.matchSeed, turn: unoStateRef.current.turn, state: unoStateRef.current, winner: unoStateRef.current.winner, active: isUnoMatchActive(unoStateRef.current) }
+        : mode === 'doodle'
+        ? { seed: doodleStateRef.current.matchSeed, turn: doodleStateRef.current.turn, state: doodleStateRef.current, winner: doodleStateRef.current.winner, active: isDoodleMatchActive(doodleStateRef.current) }
+        : mode === 'billiards'
+        ? { seed: billiardsStateRef.current.matchSeed, turn: billiardsStateRef.current.turn, state: billiardsStateRef.current, winner: billiardsStateRef.current.winner, active: isBilliardsMatchActive(billiardsStateRef.current) }
+        : { seed: pawpalsStateRef.current.matchSeed, turn: 'p1' as PlayerSlot, state: pawpalsStateRef.current, winner: pawpalsStateRef.current.winner, active: isPawPalsMatchActive(pawpalsStateRef.current) };
+
+    if (snap.active) {
+      saveLocalGameSavestate(passAndPlay ? '' : roomCode, mode, snap.state, passAndPlay);
+    }
+    if (!passAndPlay && mySlotRef.current === 'p1' && snap.active) {
+      await broadcastAndPersistMatch(mode, snap.turn, snap.seed, snap.state, snap.winner);
+    }
+  };
+
+  const discardGameProgress = async (mode: GameMode, deleteRemoteMatch: boolean) => {
+    clearLocalGameSavestate(roomCode, mode, passAndPlay);
+    let seed = 0;
+    let idle: unknown;
+    if (mode === 'dama') {
+      idle = createInitialDamaState('p1', 0);
+      setDamaState(idle as DamaGameState);
+    } else if (mode === 'snakes') {
+      seed = 202610;
+      idle = createInitialSnakesState(202610, snakesStateRef.current.twistsEnabled, snakesStateRef.current.maxTile ?? 100, 'p1');
+      setSnakesState(idle as SnakesGameState);
+    } else if (mode === 'uno') {
+      seed = 202611;
+      idle = createInitialUnoState(202611, 'p1');
+      setUnoState(idle as UnoGameState);
+    } else if (mode === 'doodle') {
+      seed = 202612;
+      idle = createInitialDoodleState(202612, 'p1');
+      setDoodleState(idle as DoodleGameState);
+    } else if (mode === 'billiards') {
+      seed = 202613;
+      idle = createInitialBilliardsState(202613, 'p1');
+      setBilliardsState(idle as BilliardsGameState);
+    } else {
+      seed = 202614;
+      idle = createInitialPawPalsState(202614);
+      setPawPalsState(idle as PawPalsState);
+    }
+
+    if (!passAndPlay && mySlotRef.current === 'p1') {
+      channelRef.current?.sendBroadcast({
+        type: 'match_sync',
+        gameMode: mode,
+        turn: 'p1',
+        boardSeed: seed,
+        stateJson: idle,
+        winner: null,
+        sender: 'p1',
+      });
+      if (deleteRemoteMatch) {
+        if (hotspotModeRef.current !== 'none') {
+          const mod = await import('./services/hotspotService');
+          mod.saveHotspotMatch(null);
+        } else {
+          await deleteActiveMatch(roomCode);
+        }
+      }
+    }
+  };
+
+  const handleExitToMenu = async (saveProgress = true) => {
     playTapPop();
+    const mode = roomDataRef.current.current_mode;
+    if (!saveProgress) {
+      await discardGameProgress(mode, true);
+    } else {
+      await persistCurrentMatchBeforeLeave(mode);
+    }
     // Only notify partner if we were in an online match!
     if (!passAndPlay) {
       channelRef.current?.sendBroadcast({
         type: 'partner_left',
         slot: mySlotRef.current,
       });
-      saveLocalActiveSession(roomCode, 'menu', roomData.current_mode, false);
+      saveLocalActiveSession(roomCode, 'menu', mode, false);
     } else {
-      saveLocalActiveSession('', 'menu', roomData.current_mode, true);
+      saveLocalActiveSession('', 'menu', mode, true);
     }
     setActiveScreen('menu');
   };
@@ -1674,8 +1773,8 @@ export function App() {
     snakesMaxTile: SnakesMaxTile = 100,
     forceNewMatch = false
   ) => {
-    // Paw Pals is a real-time 2-phone co-op game — never launch it in 1-phone mode
-    if (selectedMode === 'pawpals' && soloPractice) return;
+    // Cat Uno & Paw Pals require 2 separate phones — never launch them in 1-phone mode
+    if ((selectedMode === 'pawpals' || selectedMode === 'uno') && soloPractice) return;
     playTapPop();
     setPassAndPlay(soloPractice);
     setRoomData((prev) => ({ ...prev, current_mode: selectedMode }));
@@ -1697,13 +1796,6 @@ export function App() {
           : createInitialSnakesState(Math.floor(100000 + Math.random() * 899999), true, snakesMaxTile, pickFairStartingTurn());
         setSnakesState(nextSnakes);
         saveLocalGameSavestate('', 'snakes', nextSnakes, true);
-      } else if (selectedMode === 'uno') {
-        const saved = loadLocalGameSavestate<UnoGameState>('', 'uno', true);
-        const nextUno = !forceNewMatch && saved && isUnoMatchActive(saved)
-          ? saved
-          : createInitialUnoState(Math.floor(100000 + Math.random() * 899999), pickFairStartingTurn());
-        setUnoState(nextUno);
-        saveLocalGameSavestate('', 'uno', nextUno, true);
       } else if (selectedMode === 'billiards') {
         const saved = loadLocalGameSavestate<BilliardsGameState>('', 'billiards', true);
         const nextBilliards = !forceNewMatch && saved && isBilliardsMatchActive(saved)
@@ -2012,12 +2104,24 @@ export function App() {
     channelRef.current?.sendBroadcast({ type: 'reaction', reaction });
   };
 
-  const handleHostSwitchMode = (
+  const handleHostSwitchMode = async (
     newMode: GameMode,
     snakesMaxTile: SnakesMaxTile = snakesState.maxTile ?? 100,
-    forceNewMatch = false
+    forceNewMatch = false,
+    saveCurrentProgress = true
   ) => {
     if (mySlot !== 'p1') return;
+    const prevMode = roomDataRef.current.current_mode;
+    if (
+      prevMode !== newMode ||
+      (prevMode === 'snakes' && (snakesStateRef.current.maxTile ?? 100) !== snakesMaxTile)
+    ) {
+      if (!saveCurrentProgress) {
+        await discardGameProgress(prevMode, false);
+      } else {
+        await persistCurrentMatchBeforeLeave(prevMode);
+      }
+    }
     handleHostLaunchGame(newMode, passAndPlay, snakesMaxTile, forceNewMatch);
   };
 
@@ -2399,11 +2503,9 @@ export function App() {
 
   const saved1PhoneDama = loadLocalGameSavestate<DamaGameState>('', 'dama', true);
   const saved1PhoneSnakes = loadLocalGameSavestate<SnakesGameState>('', 'snakes', true);
-  const saved1PhoneUno = loadLocalGameSavestate<UnoGameState>('', 'uno', true);
   const saved1PhoneDoodle = loadLocalGameSavestate<DoodleGameState>('', 'doodle', true);
   const hasSaved1PhoneDama = Boolean(saved1PhoneDama && isDamaMatchActive(saved1PhoneDama));
   const hasSaved1PhoneSnakes = Boolean(saved1PhoneSnakes && isSnakesMatchActive(saved1PhoneSnakes));
-  const hasSaved1PhoneUno = Boolean(saved1PhoneUno && isUnoMatchActive(saved1PhoneUno));
   const hasSaved1PhoneDoodle = Boolean(saved1PhoneDoodle && isDoodleMatchActive(saved1PhoneDoodle));
   const hasSaved1PhoneBilliards = isBilliardsMatchActive(loadLocalGameSavestate<BilliardsGameState>('', 'billiards', true));
 
@@ -2439,7 +2541,6 @@ export function App() {
           onSaveOnePhoneP2Avatar={handleSaveOnePhoneP2Avatar}
           hasSaved1PhoneDama={hasSaved1PhoneDama}
           hasSaved1PhoneSnakes={hasSaved1PhoneSnakes}
-          hasSaved1PhoneUno={hasSaved1PhoneUno}
           hasSaved1PhoneDoodle={hasSaved1PhoneDoodle}
           hasSaved1PhoneBilliards={hasSaved1PhoneBilliards}
           saved1PhoneSnakesMaxTile={saved1PhoneSnakes?.maxTile ?? 100}
@@ -2558,13 +2659,18 @@ export function App() {
                 />
               ) : null
             ) : roomData.current_mode === 'uno' ? (
-              UnoBoardComp ? (
+              passAndPlay ? (
+                <div className="pawpals-need-two">
+                  <UnoCardsIcon size={44} />
+                  <p>Cat Uno needs 2 phones — keep your cards secret! Switch off 1-Phone mode and invite your partner.</p>
+                </div>
+              ) : UnoBoardComp ? (
                 <UnoBoardComp
                   gameState={unoState}
                   mySlot={mySlot}
                   p1Avatar={{ ...effectiveP1Avatar, name: p1DisplayName }}
                   p2Avatar={{ ...effectiveP2Avatar, name: p2DisplayName }}
-                  passAndPlay={passAndPlay}
+                  passAndPlay={false}
                   isPaused={isGamePaused}
                   onCommitState={handleCommitUnoState}
                 />
@@ -2894,7 +3000,7 @@ export function App() {
           onClose={() => setCustomizerOpen(false)}
           hasSavedDama={passAndPlay ? hasSaved1PhoneDama : (isJoinedWithPartner && isDamaMatchActive(damaState))}
           hasSavedSnakes={passAndPlay ? hasSaved1PhoneSnakes : (isJoinedWithPartner && isSnakesMatchActive(snakesState))}
-          hasSavedUno={passAndPlay ? hasSaved1PhoneUno : (isJoinedWithPartner && isUnoMatchActive(unoState))}
+          hasSavedUno={!passAndPlay && isJoinedWithPartner && isUnoMatchActive(unoState)}
           hasSavedDoodle={passAndPlay ? hasSaved1PhoneDoodle : (isJoinedWithPartner && isDoodleMatchActive(doodleState))}
           hasSavedBilliards={passAndPlay ? hasSaved1PhoneBilliards : (isJoinedWithPartner && isBilliardsMatchActive(billiardsState))}
           hasSavedPawPals={!passAndPlay && isJoinedWithPartner && isPawPalsMatchActive(pawpalsState)}

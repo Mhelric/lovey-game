@@ -51,11 +51,12 @@ interface CatCustomizerModalProps {
   onHostSwitchGame: (
     mode: GameMode,
     snakesMaxTile?: SnakesMaxTile,
-    forceNewMatch?: boolean
+    forceNewMatch?: boolean,
+    saveCurrentProgress?: boolean
   ) => void;
   onHostResetMatch: () => void;
   onOpenTutorial: () => void;
-  onExitToMenu: () => void;
+  onExitToMenu: (saveProgress?: boolean) => void;
   onLeaveJoinedRoom: () => void;
   isPartnerInRoom?: boolean;
   partnerName?: string;
@@ -74,6 +75,59 @@ interface CatCustomizerModalProps {
 }
 
 type SettingsTabId = 'profile' | 'match' | 'rules';
+
+function RulesAccordion({
+  themeClass,
+  icon,
+  title,
+  subtitle,
+  isOpen,
+  onToggle,
+  children,
+}: {
+  themeClass: string;
+  icon: any;
+  title: string;
+  subtitle: string;
+  isOpen: boolean;
+  onToggle: () => void;
+  children: any;
+}) {
+  return (
+    <div className={`rules-section-box ${themeClass} ${isOpen ? 'expanded' : 'collapsed'}`}>
+      <button
+        type="button"
+        className="rules-section-banner rules-accordion-trigger"
+        aria-expanded={isOpen}
+        onClick={() => {
+          playTapPop();
+          onToggle();
+        }}
+      >
+        {icon}
+        <div className="rules-banner-text">
+          <h3 className="rules-section-title">{title}</h3>
+          <span className="rules-section-sub">{subtitle}</span>
+        </div>
+        <span className={`rules-chevron ${isOpen ? 'open' : ''}`} aria-hidden="true">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.8"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </span>
+      </button>
+      {isOpen && <div className="rules-items-list anim-rules-expand">{children}</div>}
+    </div>
+  );
+}
 
 function RuleRow({
   color,
@@ -144,11 +198,15 @@ export function CatCustomizerModal({
   );
   const [showAbout, setShowAbout] = useState(false);
   const [volume, setVolume] = useState<number>(() => getMasterVolume());
+  const [expandedRules, setExpandedRules] = useState<Partial<Record<GameMode, boolean>>>({});
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [switchConfirmTarget, setSwitchConfirmTarget] = useState<{
     mode: GameMode;
     maxTile?: SnakesMaxTile;
     label: string;
     hasSaved: boolean;
+    step: 'save_choice' | 'resume_choice';
+    saveCurrentProgress: boolean;
   } | null>(null);
 
   const handleVolumeChange = (newVal: number) => {
@@ -159,18 +217,16 @@ export function CatCustomizerModal({
 
   const hasSavedTargetMode = (mode: GameMode, tiles?: SnakesMaxTile) => {
     if (mode === 'dama') return Boolean(hasSavedDama);
-    if (mode === 'uno') return Boolean(hasSavedUno);
+    if (mode === 'uno') return !passAndPlay && Boolean(hasSavedUno);
     if (mode === 'doodle') return Boolean(hasSavedDoodle);
     if (mode === 'billiards') return Boolean(hasSavedBilliards);
-    if (mode === 'pawpals') return Boolean(hasSavedPawPals);
+    if (mode === 'pawpals') return !passAndPlay && Boolean(hasSavedPawPals);
     const tileMatch = (savedSnakesMaxTile ?? 100) === (tiles ?? 100);
     return Boolean(hasSavedSnakes && tileMatch);
   };
 
-  const handleRequestSwitchGame = (
-    mode: GameMode,
-    targetMaxTile?: SnakesMaxTile,
-    label = mode === 'dama'
+  const getModeLabel = (mode: GameMode, tiles?: SnakesMaxTile) =>
+    mode === 'dama'
       ? 'Cat Dama'
       : mode === 'uno'
       ? 'Cat Uno'
@@ -180,8 +236,14 @@ export function CatCustomizerModal({
       ? 'Cat Billiards'
       : mode === 'pawpals'
       ? 'Paw Pals'
-      : `Snakes & Ladders (${targetMaxTile ?? 100})`
+      : `Snakes & Ladders (${tiles ?? 100})`;
+
+  const handleRequestSwitchGame = (
+    mode: GameMode,
+    targetMaxTile?: SnakesMaxTile,
+    label = getModeLabel(mode, targetMaxTile)
   ) => {
+    if ((mode === 'pawpals' || mode === 'uno') && passAndPlay) return;
     playTapPop();
     if (
       currentMode === mode &&
@@ -190,7 +252,14 @@ export function CatCustomizerModal({
       return;
     }
     const hasSaved = hasSavedTargetMode(mode, targetMaxTile);
-    setSwitchConfirmTarget({ mode, maxTile: targetMaxTile, label, hasSaved });
+    setSwitchConfirmTarget({
+      mode,
+      maxTile: targetMaxTile,
+      label,
+      hasSaved,
+      step: 'save_choice',
+      saveCurrentProgress: true,
+    });
   };
 
   useEffect(() => {
@@ -199,6 +268,9 @@ export function CatCustomizerModal({
       setDraftBreed(currentAvatar.breed);
       setDraftAccessory(currentAvatar.accessory);
       setShowAbout(false);
+      setExpandedRules({});
+      setExitConfirmOpen(false);
+      setSwitchConfirmTarget(null);
     }
   }, [isOpen, currentAvatar]);
 
@@ -385,6 +457,33 @@ export function CatCustomizerModal({
                     </span>
                   </div>
                 </div>
+                {isInGame && (
+                  <div className="match-role-actions-row">
+                    {isHost && (
+                      <button
+                        type="button"
+                        className="match-role-action-btn sticker-press"
+                        onClick={() => {
+                          playTapPop();
+                          onHostResetMatch();
+                          onClose();
+                        }}
+                      >
+                        Reset Board
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="match-role-action-btn danger sticker-press"
+                      onClick={() => {
+                        playTapPop();
+                        setExitConfirmOpen(true);
+                      }}
+                    >
+                      Exit to Homescreen
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Preferences (Sound + Volume Slider) */}
@@ -580,10 +679,13 @@ export function CatCustomizerModal({
                         className={`match-mode-card ${
                           currentMode === 'uno' ? 'active' : ''
                         }`}
+                        style={{ opacity: passAndPlay ? 0.45 : 1 }}
+                        disabled={passAndPlay}
+                        title={passAndPlay ? 'Cat Uno needs 2 phones' : undefined}
                         onClick={() => handleRequestSwitchGame('uno', undefined, 'Cat Uno')}
                       >
                         <UnoCardsIcon size={20} />
-                        <span>Cat Uno</span>
+                        <span>{passAndPlay ? 'Cat Uno (2 phones only)' : 'Cat Uno'}</span>
                       </button>
                       <button
                         type="button"
@@ -717,268 +819,195 @@ export function CatCustomizerModal({
                   </div>
                 </>
               )}
-
-              {/* In-Game Actions */}
-              {isInGame && (
-                <div className="cozy-danger-footer">
-                  {isHost && (
-                    <button
-                      type="button"
-                      className="tertiary-text-btn"
-                      onClick={() => {
-                        onHostResetMatch();
-                        onClose();
-                      }}
-                    >
-                      Reset Board
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="tertiary-text-btn danger"
-                    onClick={() => {
-                      onClose();
-                      onExitToMenu();
-                    }}
-                  >
-                    Exit to Homescreen
-                  </button>
-                </div>
-              )}
             </div>
           )}
 
           {activeTab === 'rules' && (
             <div className="cozy-tab-pane rules-tab-pane">
-              {/* SECTION 1: CAT DAMA */}
-              <div className="rules-section-box dama-theme">
-                <div className="rules-section-banner">
-                  <CrownIcon size={20} />
-                  <div>
-                    <h3 className="rules-section-title">
-                      Cat Dama (3D Filipino Rules)
-                    </h3>
-                    <span className="rules-section-sub">
-                      Mirrored POV • Mandatory Mayor Combos
-                    </span>
-                  </div>
-                </div>
+              <RulesAccordion
+                themeClass="dama-theme"
+                icon={<CrownIcon size={20} />}
+                title="Cat Dama (3D Filipino Rules)"
+                subtitle="Mirrored POV • Mandatory Mayor Combos"
+                isOpen={Boolean(expandedRules.dama)}
+                onToggle={() => setExpandedRules((p) => ({ ...p, dama: !p.dama }))}
+              >
+                <RuleRow
+                  color="pink"
+                  icon={<PawIcon size={16} />}
+                  title="Diagonal Step & Mirrored POV"
+                  desc="Your cat pieces always start at the bottom of your screen. Normal cats (Tao) step 1 tile diagonally forward."
+                />
+                <RuleRow
+                  color="coral"
+                  icon={<SparkleIcon size={16} />}
+                  title="Forward & Backward Pounce"
+                  desc="Normal cats can jump over rival cats both forward AND backward diagonally to eat them!"
+                />
+                <RuleRow
+                  color="amber"
+                  icon={<CrownIcon size={16} />}
+                  title="Mayor Mandatory Max Combo"
+                  desc="Captures are mandatory! If multiple capture paths exist, you must pick the path that eats the most pieces."
+                />
+                <RuleRow
+                  color="gold"
+                  icon={<CrownIcon size={16} />}
+                  title="Ascended Winged Dama King"
+                  desc="Reach the top back row to evolve into a Royal Winged Dama that slides and jumps any distance diagonally!"
+                />
+              </RulesAccordion>
 
-                <div className="rules-items-list">
-                  <RuleRow
-                    color="pink"
-                    icon={<PawIcon size={16} />}
-                    title="Diagonal Step & Mirrored POV"
-                    desc="Your cat pieces always start at the bottom of your screen. Normal cats (Tao) step 1 tile diagonally forward."
-                  />
-                  <RuleRow
-                    color="coral"
-                    icon={<SparkleIcon size={16} />}
-                    title="Forward & Backward Pounce"
-                    desc="Normal cats can jump over rival cats both forward AND backward diagonally to eat them!"
-                  />
-                  <RuleRow
-                    color="amber"
-                    icon={<CrownIcon size={16} />}
-                    title="Mayor Mandatory Max Combo"
-                    desc="Captures are mandatory! If multiple capture paths exist, you must pick the path that eats the most pieces."
-                  />
-                  <RuleRow
-                    color="gold"
-                    icon={<CrownIcon size={16} />}
-                    title="Ascended Winged Dama King"
-                    desc="Reach the top back row to evolve into a Royal Winged Dama that slides and jumps any distance diagonally!"
-                  />
-                </div>
-              </div>
+              <RulesAccordion
+                themeClass="snakes-theme"
+                icon={<SnakeLadderIcon size={20} />}
+                title="Snakes & Ladders Race"
+                subtitle="100 or 150 Tiles • Random Mystery Powerups"
+                isOpen={Boolean(expandedRules.snakes)}
+                onToggle={() => setExpandedRules((p) => ({ ...p, snakes: !p.snakes }))}
+              >
+                <RuleRow
+                  color="sky"
+                  icon={<SnakeLadderIcon size={16} />}
+                  title="100-Tile Classic & 150-Tile Marathon"
+                  desc="Host can pick 100 tiles or 150 tiles (with extra snakes, ladders, and mystery boxes for longer matches)."
+                />
+                <RuleRow
+                  color="mint"
+                  icon={<DiceFaceSvg value={6} size={18} />}
+                  title="No Bonus Roll on 6 & Exact Finish"
+                  desc="Rolling a 6 moves 6 tiles with no free bonus turn. Overshooting the final crown tile bounces your cat back!"
+                />
+                <RuleRow
+                  color="purple"
+                  icon={<SparkleIcon size={16} />}
+                  title="Purple Star Mystery Powerups"
+                  desc="Landing on a purple Star tile triggers the Game Corner roulette for 1 of 5 game-changing mystery powerups!"
+                />
 
-              {/* SECTION 2: SNAKES & LADDERS */}
-              <div className="rules-section-box snakes-theme">
-                <div className="rules-section-banner">
-                  <SnakeLadderIcon size={20} />
-                  <div>
-                    <h3 className="rules-section-title">
-                      Snakes &amp; Ladders Race
-                    </h3>
-                    <span className="rules-section-sub">
-                      100 or 150 Tiles • Random Mystery Powerups
-                    </span>
-                  </div>
+                <div className="rules-powerup-grid">
+                  {POWERUP_CHIPS.map(([kind, name, desc]) => (
+                    <div key={kind} className="rules-powerup-chip">
+                      <PowerupIllustrationSvg kind={kind as any} size={26} />
+                      <span>
+                        <strong>{name}</strong> {desc}
+                      </span>
+                    </div>
+                  ))}
                 </div>
+              </RulesAccordion>
 
-                <div className="rules-items-list">
-                  <RuleRow
-                    color="sky"
-                    icon={<SnakeLadderIcon size={16} />}
-                    title="100-Tile Classic & 150-Tile Marathon"
-                    desc="Host can pick 100 tiles or 150 tiles (with extra snakes, ladders, and mystery boxes for longer matches)."
-                  />
-                  <RuleRow
-                    color="mint"
-                    icon={<DiceFaceSvg value={6} size={18} />}
-                    title="No Bonus Roll on 6 & Exact Finish"
-                    desc="Rolling a 6 moves 6 tiles with no free bonus turn. Overshooting the final crown tile bounces your cat back!"
-                  />
-                  <RuleRow
-                    color="purple"
-                    icon={<SparkleIcon size={16} />}
-                    title="Purple Star Mystery Powerups"
-                    desc="Landing on a purple Star tile triggers the Game Corner roulette for 1 of 5 game-changing mystery powerups!"
-                  />
+              <RulesAccordion
+                themeClass="uno-theme"
+                icon={<UnoCardsIcon size={20} />}
+                title="Cat Uno (2-Player + Extra Rules)"
+                subtitle="2 Phones Only • Stacking +2/+4 • Combos"
+                isOpen={Boolean(expandedRules.uno)}
+                onToggle={() => setExpandedRules((p) => ({ ...p, uno: !p.uno }))}
+              >
+                <RuleRow
+                  color="coral"
+                  icon={<SparkleIcon size={16} />}
+                  title="Match Color, Number, or Symbol"
+                  desc="Play a matching card from your hand onto the discard pile. Wild cards let you choose any of the 4 colors!"
+                />
+                <RuleRow
+                  color="sky"
+                  icon={<UnoCardsIcon size={16} />}
+                  title="Official 2-Player Skip & Reverse"
+                  desc="Skip skips your partner so you play again immediately! Reverse acts as a U-Turn bouncing straight back to you!"
+                />
+                <RuleRow
+                  color="gold"
+                  icon={<PawIcon size={16} />}
+                  title="Stacking Penalties"
+                  desc="Stack +2 on +2 and +4 on +4 to pass higher penalty cards to your partner! The player who cannot counter must draw all stacked penalty cards!"
+                />
+              </RulesAccordion>
 
-                  {/* Mini Powerup Showcase Grid */}
-                  <div className="rules-powerup-grid">
-                    {POWERUP_CHIPS.map(([kind, name, desc]) => (
-                      <div key={kind} className="rules-powerup-chip">
-                        <PowerupIllustrationSvg kind={kind as any} size={26} />
-                        <span>
-                          <strong>{name}</strong> {desc}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+              <RulesAccordion
+                themeClass="doodle-theme"
+                icon={<DoodleClashIcon size={20} />}
+                title="Doodle Clash (Draw & Guess Duel)"
+                subtitle="4 Stages (Easy–Final) • Dynamic Timers (1m–2m) • 3–5 Guesses"
+                isOpen={Boolean(expandedRules.doodle)}
+                onToggle={() => setExpandedRules((p) => ({ ...p, doodle: !p.doodle }))}
+              >
+                <RuleRow
+                  color="purple"
+                  icon={<DoodleClashIcon size={16} />}
+                  title="4 Progressive Stages: Easy → Medium → Hard → Final"
+                  desc="Players alternate drawing across 4 escalating rounds. Drawing timers scale with difficulty: 1 min (Easy), 1 min 30 secs (Medium), and 2 mins (Hard &amp; Final)! Your secret word is shown for at least 3 seconds before the canvas opens."
+                />
+                <RuleRow
+                  color="sky"
+                  icon={<LightbulbIcon size={16} />}
+                  title="Hearts &amp; Sacrifice Clues (3–5 Hearts)"
+                  desc="Guesser gets 3 Hearts (Easy/Med) or 5 Hearts (Hard/Final). Wrong guesses reveal a letter and give Drawer +1 pt! Guesser can also sacrifice 1 ❤️ for a letter clue without giving points to the Drawer."
+                />
+                <RuleRow
+                  color="gold"
+                  icon={<SparkleIcon size={16} />}
+                  title="Points Duel for the Cat Doodle Trophy"
+                  desc="Solve the word to earn +3 pts (Easy/Med) or +5 pts (Hard/Final)! Drawer earns +1 pt per wrong guess. Highest score after 8 rounds wins the Cat Doodle Trophy!"
+                />
+              </RulesAccordion>
 
-              {/* SECTION 3: CAT UNO */}
-              <div className="rules-section-box uno-theme">
-                <div className="rules-section-banner">
-                  <UnoCardsIcon size={20} />
-                  <div>
-                    <h3 className="rules-section-title">
-                      Cat Uno (2-Player + Extra Rules)
-                    </h3>
-                    <span className="rules-section-sub">
-                      Stacking +2/+4 • 2-Player Combos • No Jump-In
-                    </span>
-                  </div>
-                </div>
+              <RulesAccordion
+                themeClass="billiards-theme"
+                icon={<BilliardsBallIcon size={20} />}
+                title="Cat Billiards (8-Ball Pool)"
+                subtitle="Solids vs Stripes • Ball in Hand on Fouls • Sink the 8 Last"
+                isOpen={Boolean(expandedRules.billiards)}
+                onToggle={() => setExpandedRules((p) => ({ ...p, billiards: !p.billiards }))}
+              >
+                <RuleRow
+                  color="sky"
+                  icon={<BilliardsBallIcon size={16} />}
+                  title="Aim, Charge &amp; Strike"
+                  desc="Tap or slide on the table to aim (fine-tune with ⟲ ⟳). Tap SHOOT to swing the power meter, then tap STRIKE to hit. Sink a ball of your group to shoot again!"
+                />
+                <RuleRow
+                  color="purple"
+                  icon={<PawIcon size={16} />}
+                  title="Solids vs Stripes"
+                  desc="The table is open after the break. The first player to legally sink a ball claims that group (Solids 1–7 or Stripes 9–15); your partner gets the other."
+                />
+                <RuleRow
+                  color="gold"
+                  icon={<SparkleIcon size={16} />}
+                  title="Fouls &amp; the 8-Ball"
+                  desc="Scratching, missing every ball, or hitting the wrong group first gives your partner Ball in Hand. Clear your group, then sink the 8 to win — sinking it early (or scratching on it) loses the match!"
+                />
+              </RulesAccordion>
 
-                <div className="rules-items-list">
-                  <RuleRow
-                    color="coral"
-                    icon={<SparkleIcon size={16} />}
-                    title="Match Color, Number, or Symbol"
-                    desc="Play a matching card from your hand onto the discard pile. Wild cards let you choose any of the 4 colors!"
-                  />
-                  <RuleRow
-                    color="sky"
-                    icon={<UnoCardsIcon size={16} />}
-                    title="Official 2-Player Skip & Reverse"
-                    desc="Skip skips your partner so you play again immediately! Reverse acts as a U-Turn bouncing straight back to you!"
-                  />
-                  <RuleRow
-                    color="gold"
-                    icon={<PawIcon size={16} />}
-                    title="Stacking Penalties"
-                    desc="Stack +2 on +2 and +4 on +4 to pass higher penalty cards to your partner! The player who cannot counter must draw all stacked penalty cards!"
-                  />
-                </div>
-              </div>
-
-              {/* SECTION 4: DOODLE CLASH */}
-              <div className="rules-section-box doodle-theme">
-                <div className="rules-section-banner">
-                  <DoodleClashIcon size={20} />
-                  <div>
-                    <h3 className="rules-section-title">
-                      Doodle Clash (Draw &amp; Guess Duel)
-                    </h3>
-                    <span className="rules-section-sub">
-                      4 Stages (Easy–Final) • Dynamic Timers (1m–2m) • 3–5 Guesses
-                    </span>
-                  </div>
-                </div>
-
-                <div className="rules-items-list">
-                  <RuleRow
-                    color="purple"
-                    icon={<DoodleClashIcon size={16} />}
-                    title="4 Progressive Stages: Easy → Medium → Hard → Final"
-                    desc="Players alternate drawing across 4 escalating rounds. Drawing timers scale with difficulty: 1 min (Easy), 1 min 30 secs (Medium), and 2 mins (Hard &amp; Final)! Your secret word is shown for at least 3 seconds before the canvas opens."
-                  />
-                  <RuleRow
-                    color="sky"
-                    icon={<LightbulbIcon size={16} />}
-                    title="Hearts &amp; Sacrifice Clues (3–5 Hearts)"
-                    desc="Guesser gets 3 Hearts (Easy/Med) or 5 Hearts (Hard/Final). Wrong guesses reveal a letter and give Drawer +1 pt! Guesser can also sacrifice 1 ❤️ for a letter clue without giving points to the Drawer."
-                  />
-                  <RuleRow
-                    color="gold"
-                    icon={<SparkleIcon size={16} />}
-                    title="Points Duel for the Cat Doodle Trophy"
-                    desc="Solve the word to earn +3 pts (Easy/Med) or +5 pts (Hard/Final)! Drawer earns +1 pt per wrong guess. Highest score after 8 rounds wins the Cat Doodle Trophy!"
-                  />
-                </div>
-              </div>
-
-              {/* SECTION 5: CAT BILLIARDS */}
-              <div className="rules-section-box billiards-theme">
-                <div className="rules-section-banner">
-                  <BilliardsBallIcon size={20} />
-                  <div>
-                    <h3 className="rules-section-title">Cat Billiards (8-Ball Pool)</h3>
-                    <span className="rules-section-sub">
-                      Solids vs Stripes • Ball in Hand on Fouls • Sink the 8 Last
-                    </span>
-                  </div>
-                </div>
-
-                <div className="rules-items-list">
-                  <RuleRow
-                    color="sky"
-                    icon={<BilliardsBallIcon size={16} />}
-                    title="Aim, Charge &amp; Strike"
-                    desc="Tap or slide on the table to aim (fine-tune with ⟲ ⟳). Tap SHOOT to swing the power meter, then tap STRIKE to hit. Sink a ball of your group to shoot again!"
-                  />
-                  <RuleRow
-                    color="purple"
-                    icon={<PawIcon size={16} />}
-                    title="Solids vs Stripes"
-                    desc="The table is open after the break. The first player to legally sink a ball claims that group (Solids 1–7 or Stripes 9–15); your partner gets the other."
-                  />
-                  <RuleRow
-                    color="gold"
-                    icon={<SparkleIcon size={16} />}
-                    title="Fouls &amp; the 8-Ball"
-                    desc="Scratching, missing every ball, or hitting the wrong group first gives your partner Ball in Hand. Clear your group, then sink the 8 to win — sinking it early (or scratching on it) loses the match!"
-                  />
-                </div>
-              </div>
-
-              {/* SECTION 6: PAW PALS */}
-              <div className="rules-section-box billiards-theme">
-                <div className="rules-section-banner">
-                  <PawPalsIcon size={20} />
-                  <div>
-                    <h3 className="rules-section-title">Paw Pals (Co-op Platformer)</h3>
-                    <span className="rules-section-sub">
-                      2 Phones Only • 10 Levels • Co-op Adventure
-                    </span>
-                  </div>
-                </div>
-
-                <div className="rules-items-list">
-                  <RuleRow
-                    color="sky"
-                    icon={<PawPalsIcon size={16} />}
-                    title="One Cat Each"
-                    desc="Host plays Splash 💧 (swims through water, avoids yarn). Partner plays Fluff 🧶 (crosses yarn, avoids water). Thorns hurt both!"
-                  />
-                  <RuleRow
-                    color="purple"
-                    icon={<PawIcon size={16} />}
-                    title="Hold Plates vs Hanging Cat Bells"
-                    desc="Colored plates hold open matching gates, lifts, or dashed bridges only while someone stands on them. Hanging Cat Bells 🔔 stay unlocked forever once touched!"
-                  />
-                  <RuleRow
-                    color="coral"
-                    icon={<SparkleIcon size={16} />}
-                    title="Bouncy Cushions &amp; Cat Bed"
-                    desc="Step on bouncy paw cushions to jump extra high! Work together, collect 🐟 treats, and curl up in the cat bed to clear all 10 levels."
-                  />
-                </div>
-              </div>
+              <RulesAccordion
+                themeClass="pawpals-theme"
+                icon={<PawPalsIcon size={20} />}
+                title="Paw Pals (Co-op Platformer)"
+                subtitle="2 Phones Only • 10 Levels • Co-op Adventure"
+                isOpen={Boolean(expandedRules.pawpals)}
+                onToggle={() => setExpandedRules((p) => ({ ...p, pawpals: !p.pawpals }))}
+              >
+                <RuleRow
+                  color="sky"
+                  icon={<PawPalsIcon size={16} />}
+                  title="One Cat Each"
+                  desc="Host plays Splash 💧 (swims through water, avoids yarn). Partner plays Fluff 🧶 (crosses yarn, avoids water). Thorns hurt both!"
+                />
+                <RuleRow
+                  color="purple"
+                  icon={<PawIcon size={16} />}
+                  title="Hold Plates vs Hanging Cat Bells"
+                  desc="Colored plates hold open matching gates, lifts, or dashed bridges only while someone stands on them. Hanging Cat Bells 🔔 stay unlocked forever once touched!"
+                />
+                <RuleRow
+                  color="coral"
+                  icon={<SparkleIcon size={16} />}
+                  title="Bouncy Cushions &amp; Cat Bed"
+                  desc="Step on bouncy paw cushions to jump extra high! Work together, collect 🐟 treats, and curl up in the cat bed to clear all 10 levels."
+                />
+              </RulesAccordion>
 
               {/* Minimal 1-Line Collapsible About Link */}
               <div className="cozy-about-wrap">
@@ -1009,6 +1038,69 @@ export function CatCustomizerModal({
           </div>
         )}
 
+        {/* Exit Confirmation Modal (Save Progress and Exit | Don't Save and Exit) */}
+        {exitConfirmOpen && (
+          <div
+            className="modal-backdrop"
+            style={{ zIndex: 120, background: 'rgba(91, 42, 78, 0.65)' }}
+            onClick={() => setExitConfirmOpen(false)}
+          >
+            <div
+              className="modal-card anim-fade-scale"
+              style={{
+                maxWidth: '320px',
+                padding: '18px 16px',
+                textAlign: 'center',
+                gap: '10px',
+              }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="confirm-popup-icon-badge">
+                <PawIcon size={22} />
+              </div>
+              <h3 className="confirm-popup-title">Exit to Homescreen?</h3>
+              <p className="confirm-popup-desc">
+                Save your current progress in{' '}
+                <strong>{getModeLabel(currentMode, snakesMaxTile)}</strong> before
+                exiting?
+              </p>
+              <div className="popup-btn-row stacked">
+                <button
+                  type="button"
+                  className="popup-btn-primary sticker-press"
+                  onClick={() => {
+                    playTapPop();
+                    setExitConfirmOpen(false);
+                    onClose();
+                    onExitToMenu(true);
+                  }}
+                >
+                  <span>Save Progress and Exit</span>
+                </button>
+                <button
+                  type="button"
+                  className="popup-btn-secondary danger sticker-press"
+                  onClick={() => {
+                    playTapPop();
+                    setExitConfirmOpen(false);
+                    onClose();
+                    onExitToMenu(false);
+                  }}
+                >
+                  <span>Don&apos;t Save and Exit</span>
+                </button>
+                <button
+                  type="button"
+                  className="popup-cancel-link"
+                  onClick={() => setExitConfirmOpen(false)}
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Switch Game Confirmation Warning Modal */}
         {switchConfirmTarget && (
           <div
@@ -1026,99 +1118,117 @@ export function CatCustomizerModal({
               }}
               onClick={(e) => e.stopPropagation()}
             >
-              <div
-                style={{
-                  width: '46px',
-                  height: '46px',
-                  borderRadius: '50%',
-                  background: '#FEF3C7',
-                  border: '2px solid #5B2A4E',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  margin: '0 auto',
-                }}
-              >
+              <div className="confirm-popup-icon-badge">
                 <CrownIcon size={24} />
               </div>
-              <h3 style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: '15px', color: '#5B2A4E', fontWeight: 800 }}>
-                {switchConfirmTarget.hasSaved
-                  ? `Continue Saved ${switchConfirmTarget.label}?`
-                  : `Switch to ${switchConfirmTarget.label}?`}
-              </h3>
-              <p style={{ margin: 0, fontSize: '11.5px', color: 'rgba(91, 42, 78, 0.8)', fontWeight: 600, lineHeight: 1.35 }}>
-                {switchConfirmTarget.hasSaved
-                  ? `You have a saved match of ${switchConfirmTarget.label}. Would you like to continue where you left off or start a fresh match?`
-                  : `Switching to ${switchConfirmTarget.label} will start a new game match.`}
-              </p>
-              {switchConfirmTarget.hasSaved ? (
-                <div className="popup-btn-row stacked">
-                  <button
-                    type="button"
-                    className="popup-btn-primary sticker-press"
-                    onClick={() => {
-                      playTapPop();
-                      const { mode, maxTile } = switchConfirmTarget;
-                      setSwitchConfirmTarget(null);
-                      onHostSwitchGame(mode, maxTile, false);
-                      onClose();
-                    }}
-                  >
-                    <PawIcon size={14} />
-                    <span>Continue Saved Match</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="popup-btn-secondary sticker-press"
-                    onClick={() => {
-                      playTapPop();
-                      const { mode, maxTile } = switchConfirmTarget;
-                      setSwitchConfirmTarget(null);
-                      onHostSwitchGame(mode, maxTile, true);
-                      onClose();
-                    }}
-                  >
-                    <span>Start New Game</span>
-                  </button>
-                  <button
-                    type="button"
-                    style={{
-                      background: 'none',
-                      border: 'none',
-                      fontSize: '12px',
-                      fontWeight: 700,
-                      color: 'var(--ink)',
-                      cursor: 'pointer',
-                      marginTop: '2px',
-                    }}
-                    onClick={() => setSwitchConfirmTarget(null)}
-                  >
-                    Cancel
-                  </button>
-                </div>
+              {switchConfirmTarget.step === 'save_choice' ? (
+                <>
+                  <h3 className="confirm-popup-title">
+                    Switch to {switchConfirmTarget.label}?
+                  </h3>
+                  <p className="confirm-popup-desc">
+                    Save your current progress in{' '}
+                    <strong>{getModeLabel(currentMode, snakesMaxTile)}</strong>{' '}
+                    before switching?
+                  </p>
+                  <div className="popup-btn-row stacked">
+                    <button
+                      type="button"
+                      className="popup-btn-primary sticker-press"
+                      onClick={() => {
+                        playTapPop();
+                        if (switchConfirmTarget.hasSaved) {
+                          setSwitchConfirmTarget((prev) =>
+                            prev
+                              ? { ...prev, step: 'resume_choice', saveCurrentProgress: true }
+                              : null
+                          );
+                        } else {
+                          const { mode, maxTile } = switchConfirmTarget;
+                          setSwitchConfirmTarget(null);
+                          onHostSwitchGame(mode, maxTile, true, true);
+                          onClose();
+                        }
+                      }}
+                    >
+                      <span>Save Progress and Switch to {switchConfirmTarget.label}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="popup-btn-secondary danger sticker-press"
+                      onClick={() => {
+                        playTapPop();
+                        if (switchConfirmTarget.hasSaved) {
+                          setSwitchConfirmTarget((prev) =>
+                            prev
+                              ? { ...prev, step: 'resume_choice', saveCurrentProgress: false }
+                              : null
+                          );
+                        } else {
+                          const { mode, maxTile } = switchConfirmTarget;
+                          setSwitchConfirmTarget(null);
+                          onHostSwitchGame(mode, maxTile, true, false);
+                          onClose();
+                        }
+                      }}
+                    >
+                      <span>Don&apos;t Save and Switch to {switchConfirmTarget.label}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="popup-cancel-link"
+                      onClick={() => setSwitchConfirmTarget(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
               ) : (
-                <div className="popup-btn-row">
-                  <button
-                    type="button"
-                    className="popup-btn-secondary"
-                    onClick={() => setSwitchConfirmTarget(null)}
-                  >
-                    <span>Cancel</span>
-                  </button>
-                  <button
-                    type="button"
-                    className="popup-btn-primary"
-                    onClick={() => {
-                      playTapPop();
-                      const { mode, maxTile } = switchConfirmTarget;
-                      setSwitchConfirmTarget(null);
-                      onHostSwitchGame(mode, maxTile, true);
-                      onClose();
-                    }}
-                  >
-                    <span>Start Game</span>
-                  </button>
-                </div>
+                <>
+                  <h3 className="confirm-popup-title">
+                    Continue Saved {switchConfirmTarget.label}?
+                  </h3>
+                  <p className="confirm-popup-desc">
+                    You have a saved match of {switchConfirmTarget.label}. Would you
+                    like to continue where you left off or start a fresh match?
+                  </p>
+                  <div className="popup-btn-row stacked">
+                    <button
+                      type="button"
+                      className="popup-btn-primary sticker-press"
+                      onClick={() => {
+                        playTapPop();
+                        const { mode, maxTile, saveCurrentProgress } = switchConfirmTarget;
+                        setSwitchConfirmTarget(null);
+                        onHostSwitchGame(mode, maxTile, false, saveCurrentProgress);
+                        onClose();
+                      }}
+                    >
+                      <PawIcon size={14} />
+                      <span>Continue Saved Match</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="popup-btn-secondary sticker-press"
+                      onClick={() => {
+                        playTapPop();
+                        const { mode, maxTile, saveCurrentProgress } = switchConfirmTarget;
+                        setSwitchConfirmTarget(null);
+                        onHostSwitchGame(mode, maxTile, true, saveCurrentProgress);
+                        onClose();
+                      }}
+                    >
+                      <span>Start New Game</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="popup-cancel-link"
+                      onClick={() => setSwitchConfirmTarget(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>
               )}
             </div>
           </div>
