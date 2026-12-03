@@ -77,6 +77,7 @@ import {
 } from './engines/doodleEngine';
 import {
   checkCoupleRoomExists,
+  probeRoomOccupants,
   CoupleRealtimeChannel,
   deleteActiveMatch,
   fetchActiveMatch,
@@ -309,6 +310,8 @@ const loadStorageJson = <T,>(k: string): T | null => {
 
 const STORAGE_ONE_PHONE_SAVESTATE_PREFIX = 'lovey_1phone_savestate_';
 const STORAGE_ONE_PHONE_SESSION = 'lovey_1phone_session';
+export type JoinAttemptResult = 'ok' | 'self' | 'not_found' | 'full';
+
 const STORAGE_ONE_PHONE_P2_KEY = 'lovey_1phone_p2_avatar';
 
 const DEFAULT_ONE_PHONE_P2_AVATAR: CatAvatarConfig = {
@@ -1483,9 +1486,15 @@ export function App() {
   const handleStartHotspotHost = useCallback(() => void connectHotspotRole('host'), [connectHotspotRole]);
   const handleJoinHotspotHost = useCallback(() => void connectHotspotRole('guest'), [connectHotspotRole]);
 
-  const handleChangeMyRoomCode = async (newCode: string) => {
+  const handleChangeMyRoomCode = async (newCode: string): Promise<'ok' | 'full'> => {
     playTapPop();
     const cleaned = normalizeRoomCode(newCode);
+    if (cleaned !== roomCode) {
+      const occupants = await probeRoomOccupants(cleaned);
+      if (occupants.has('p1') && occupants.has('p2')) {
+        return 'full';
+      }
+    }
     setMySlot('p1');
     setPartnerJoinedSession(false);
     setOnlineSeen({ p1: Date.now(), p2: 0 });
@@ -1505,16 +1514,33 @@ export function App() {
       current_mode: savedSession?.mode ?? (prev.current_mode || row.current_mode),
     }));
     await updatePlayerAvatarInDb(cleaned, 'p1', myAvatarRef.current);
+    return 'ok';
   };
 
   const handleAttemptJoinAsInvited = async (
     targetCode: string
-  ): Promise<boolean> => {
+  ): Promise<JoinAttemptResult> => {
     playTapPop();
     const cleaned = normalizeRoomCode(targetCode);
+    let myHostRoom = '';
+    try {
+      myHostRoom = normalizeRoomCode(localStorage.getItem(STORAGE_HOST_ROOM_KEY) || '');
+    } catch {
+      // Ignore
+    }
+    if (
+      (mySlotRef.current === 'p1' && cleaned === roomCode) ||
+      (myHostRoom && cleaned === myHostRoom && mySlotRef.current === 'p1')
+    ) {
+      return 'self';
+    }
     const { ok, room } = await checkCoupleRoomExists(cleaned);
     if (!ok || !room) {
-      return false;
+      return 'not_found';
+    }
+    const occupants = await probeRoomOccupants(cleaned);
+    if (occupants.has('p2')) {
+      return 'full';
     }
 
     const myCurrentAv = myAvatarRef.current;
@@ -1578,7 +1604,7 @@ export function App() {
       });
     }, 380);
 
-    return true;
+    return 'ok';
   };
 
   const handleLeaveJoinedRoom = () => {

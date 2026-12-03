@@ -60,8 +60,10 @@ interface HomeMenuViewProps {
   hasSaved1PhoneBilliards?: boolean;
   saved1PhoneSnakesMaxTile?: SnakesMaxTile;
   onOpenSettings: () => void;
-  onChangeMyRoomCode: (newCode: string) => Promise<void>;
-  onAttemptJoinAsInvited: (targetCode: string) => Promise<boolean>;
+  onChangeMyRoomCode: (newCode: string) => Promise<'ok' | 'full'>;
+  onAttemptJoinAsInvited: (
+    targetCode: string
+  ) => Promise<'ok' | 'self' | 'not_found' | 'full'>;
   onLeaveJoinedRoom: () => void;
   onHostLaunchGame: (
     mode: GameMode,
@@ -181,7 +183,7 @@ export function HomeMenuView({
   const [editingRoomCode, setEditingRoomCode] = useState(false);
   const [draftMyRoomCode, setDraftMyRoomCode] = useState(roomData.room_code);
   const [roomSaveStatus, setRoomSaveStatus] = useState<
-    'idle' | 'saving' | 'saved'
+    'idle' | 'saving' | 'saved' | 'full'
   >('idle');
   const [hostTypingPulse, setHostTypingPulse] = useState(0);
 
@@ -193,6 +195,9 @@ export function HomeMenuView({
   const [joinStatus, setJoinStatus] = useState<
     'idle' | 'checking' | 'success' | 'failed'
   >('idle');
+  const [joinFailReason, setJoinFailReason] = useState<
+    'empty' | 'self' | 'not_found' | 'full'
+  >('not_found');
   const joinInputRef = useRef<HTMLInputElement | null>(null);
 
   const isHost = mySlot === 'p1';
@@ -251,10 +256,16 @@ export function HomeMenuView({
     setDraftMyRoomCode(cleaned);
     if (cleaned !== roomData.room_code) {
       setRoomSaveStatus('saving');
-      await Promise.all([
+      const [result] = await Promise.all([
         onChangeMyRoomCode(cleaned),
         new Promise((r) => window.setTimeout(r, 420)),
       ]);
+      if (result === 'full') {
+        setDraftMyRoomCode(roomData.room_code);
+        setRoomSaveStatus('full');
+        window.setTimeout(() => setRoomSaveStatus('idle'), 3500);
+        return;
+      }
       setRoomSaveStatus('saved');
       window.setTimeout(() => setRoomSaveStatus('idle'), 1500);
     }
@@ -268,6 +279,7 @@ export function HomeMenuView({
     }
     if (joinStatus === 'checking') return;
     if (!joinInputCode.trim()) {
+      setJoinFailReason('empty');
       setJoinStatus('failed');
       joinInputRef.current?.focus();
       return;
@@ -276,17 +288,18 @@ export function HomeMenuView({
     setJoinStatus('checking');
 
     // Run room verification with a smooth minimum loading animation (650ms)
-    const [ok] = await Promise.all([
+    const [result] = await Promise.all([
       onAttemptJoinAsInvited(cleaned),
       new Promise((resolve) => window.setTimeout(resolve, 650)),
     ]);
 
-    if (ok) {
+    if (result === 'ok') {
       setJoinStatus('success');
       setJoinInputCode('');
       setJoinExpanded(false);
       window.setTimeout(() => setJoinStatus('idle'), 1800);
     } else {
+      setJoinFailReason(result);
       setJoinStatus('failed');
     }
   };
@@ -501,6 +514,15 @@ export function HomeMenuView({
             </button>
           </div>
 
+          {roomSaveStatus === 'full' && (
+            <div className="status-pill-banner error compact anim-fade-scale">
+              <AlertCircleIcon size={13} />
+              <span>
+                This room code is already being used by 2 players. Please try a new code!
+              </span>
+            </div>
+          )}
+
           {/* 3. When someone has joined Host's room, replace "Join a Room" button with Partner Indicator Bar (matching Invited) */}
           {isHost ? (
             isJoined ? (
@@ -688,9 +710,13 @@ export function HomeMenuView({
             <div className="status-pill-banner error compact anim-fade-scale">
               <AlertCircleIcon size={13} />
               <span>
-                {joinInputCode.trim()
-                  ? 'Room not found—make sure your Host has it open!'
-                  : 'Please type a room code first!'}
+                {joinFailReason === 'empty'
+                  ? 'Please type a room code first!'
+                  : joinFailReason === 'self'
+                  ? "That's your own room code—ask your partner for theirs!"
+                  : joinFailReason === 'full'
+                  ? 'This room code is already being used by 2 players. Please try a new code!'
+                  : 'Room not found—make sure your Host has it open!'}
               </span>
             </div>
           )}

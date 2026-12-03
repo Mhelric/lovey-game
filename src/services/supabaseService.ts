@@ -33,7 +33,7 @@ function getHeaders(prefer?: string): HeadersInit {
 
 export function normalizeRoomCode(raw: string): string {
   const cleaned = raw.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-  return cleaned.slice(0, 12) || 'LOVEY';
+  return cleaned.length >= 2 ? cleaned.slice(0, 12) : 'LOVEY';
 }
 
 export async function checkCoupleRoomExists(
@@ -332,6 +332,7 @@ export type RealtimeBroadcastEvent =
   | { type: 'partner_left'; slot: PlayerSlot }
   | { type: 'partner_kicked'; slot: PlayerSlot }
   | { type: 'presence_ping'; slot: PlayerSlot; timestamp: number }
+  | { type: 'room_probe'; probeId: string }
   | { type: 'request_savestate'; slot: PlayerSlot }
   | {
       type: 'savestate_snapshot';
@@ -407,6 +408,79 @@ export interface CoupleChannelHandlers {
   onPartnerOnlineChange: (onlineSlots: Record<PlayerSlot, number>) => void;
   onResyncRequested: () => void;
   onConnectionChange?: (connected: boolean) => void;
+}
+
+/**
+ * Briefly listens on a room's realtime channel to see which player slots are
+ * currently online. Used to refuse joining a room that already has 2 players.
+ */
+export function probeRoomOccupants(
+  roomCode: string,
+  timeoutMs = 1600
+): Promise<Set<PlayerSlot>> {
+  const topic = `realtime:room:${normalizeRoomCode(roomCode)}`;
+  const seen = new Set<PlayerSlot>();
+  return new Promise((resolve) => {
+    let ws: WebSocket | null = null;
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      try {
+        ws?.close();
+      } catch {
+        /* ignore */
+      }
+      resolve(seen);
+    };
+    window.setTimeout(finish, timeoutMs);
+    try {
+      ws = new WebSocket(WS_URL);
+    } catch {
+      finish();
+      return;
+    }
+    ws.onerror = finish;
+    ws.onopen = () => {
+      ws?.send(
+        JSON.stringify({
+          topic,
+          event: 'phx_join',
+          payload: { config: { broadcast: { ack: false, self: false } } },
+          ref: '1',
+          join_ref: '1',
+        })
+      );
+      ws?.send(
+        JSON.stringify({
+          topic,
+          event: 'broadcast',
+          payload: {
+            type: 'broadcast',
+            event: 'room_probe',
+            payload: { type: 'room_probe', probeId: String(Math.random()) },
+          },
+          ref: '2',
+          join_ref: '1',
+        })
+      );
+    };
+    ws.onmessage = (evt) => {
+      try {
+        const msg = JSON.parse(String(evt.data)) as {
+          event?: string;
+          payload?: { payload?: { type?: string; slot?: PlayerSlot } };
+        };
+        const inner = msg.payload?.payload;
+        if (msg.event === 'broadcast' && inner?.type === 'presence_ping' && inner.slot) {
+          seen.add(inner.slot);
+          if (seen.has('p1') && seen.has('p2')) finish();
+        }
+      } catch {
+        /* ignore */
+      }
+    };
+  });
 }
 
 export class CoupleRealtimeChannel {
@@ -533,6 +607,15 @@ export class CoupleRealtimeChannel {
                     timestamp: Date.now(),
                   });
                 }
+                return;
+              }
+              if (inner.type === 'room_probe') {
+                // Someone is checking whether this room is full: announce ourselves
+                this.sendBroadcast({
+                  type: 'presence_ping',
+                  slot: this.slot,
+                  timestamp: Date.now(),
+                });
                 return;
               }
               if (inner.type === 'partner_left') {
