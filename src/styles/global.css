@@ -8335,3 +8335,36 @@ body {
   border-radius: 18px;
   box-shadow: 0 3px 0 var(--ink);
 }
+
+/* Homescreen cat: tap-following eyes + touch feedback */
+.cat-pupil-track {
+  transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.couple-cat-tap {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+.couple-cat-press {
+  transform-box: fill-box;
+  transform-origin: 50% 92%;
+  transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.couple-cat-press.is-pressed {
+  transform: scale(1.08, 0.88);
+  transition-duration: 0.08s;
+  transition-timing-function: ease-out;
+}
+.couple-tap-ripple {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: coupleTapRipple 0.55s ease-out forwards;
+}
+@keyframes coupleTapRipple {
+  from { transform: scale(0.3); opacity: 0.9; }
+  to { transform: scale(2.2); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cat-pupil-track, .couple-cat-press { transition: none; }
+  .couple-tap-ripple { animation-duration: 0.01s; }
+}

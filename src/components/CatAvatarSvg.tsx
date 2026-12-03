@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { CatAccessoryId, CatAvatarConfig, CatBreedId } from '../types/arcade';
 import { playCatAngryMeow, playCatMeow } from '../services/soundEffects';
 
@@ -158,6 +158,8 @@ interface CatAvatarSvgProps {
   actionAnim?: CatActionAnim;
   expression?: CatEyeExpression;
   hidePaw?: 'none' | 'left' | 'right' | 'both';
+  /** Normalized gaze direction (-1..1 per axis); pupils track it when set. */
+  lookAt?: { x: number; y: number } | null;
 }
 
 const TAIL_D =
@@ -186,6 +188,7 @@ export function CatAvatarSvg({
   actionAnim = 'none',
   expression,
   hidePaw = 'none',
+  lookAt = null,
 }: CatAvatarSvgProps) {
   const meta = getCatBreedMeta(breed);
   const effectiveAccessory: CatAccessoryId = crownOverride ? 'crown' : accessory;
@@ -511,7 +514,17 @@ export function CatAvatarSvg({
                   strokeWidth="0.6"
                 />
               ))}
-              <g className={animateIdle ? 'cat-pupil-glide' : undefined}>
+              <g
+                className={animateIdle && !lookAt ? 'cat-pupil-glide' : undefined}
+              >
+                <g
+                  className="cat-pupil-track"
+                  style={{
+                    transform: lookAt
+                      ? `translate(${(lookAt.x * 0.95).toFixed(2)}px, ${(lookAt.y * 0.8).toFixed(2)}px)`
+                      : 'translate(0px, 0px)',
+                  }}
+                >
                 {[17.5, 30.5].map((cx) => (
                   <g key={cx}>
                     <circle cx={cx} cy="22.4" r="2.55" fill={meta.eyeColor} />
@@ -525,6 +538,7 @@ export function CatAvatarSvg({
                     />
                   </g>
                 ))}
+                </g>
               </g>
             </g>
           )}
@@ -1006,6 +1020,71 @@ export function CoupleCatsSceneSvg({
     p2: false,
   });
 
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [tapPoint, setTapPoint] = useState<{ x: number; y: number } | null>(null);
+  const [pressed, setPressed] = useState<'p1' | 'p2' | null>(null);
+  const [ripples, setRipples] = useState<{ id: number; x: number; y: number }[]>([]);
+  const rippleId = useRef(0);
+
+  // Eyes follow wherever the player taps on the screen
+  useEffect(() => {
+    if (!interactive) return;
+    let resetTimer = 0;
+    const onDown = (e: PointerEvent) => {
+      const svg = svgRef.current;
+      if (!svg) return;
+      const r = svg.getBoundingClientRect();
+      if (!r.width) return;
+      setTapPoint({
+        x: ((e.clientX - r.left) / r.width) * 180,
+        y: ((e.clientY - r.top) / r.height) * 132,
+      });
+      window.clearTimeout(resetTimer);
+      resetTimer = window.setTimeout(() => setTapPoint(null), 2600);
+    };
+    window.addEventListener('pointerdown', onDown, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', onDown);
+      window.clearTimeout(resetTimer);
+    };
+  }, [interactive]);
+
+  const gazeFor = (catX: number, catSize: number) => {
+    if (!tapPoint) return null;
+    const scale = catSize / 48;
+    const ex = catX + 24 * scale;
+    const ey = 28 + 22.4 * scale;
+    const dx = tapPoint.x - ex;
+    const dy = tapPoint.y - ey;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 2) return { x: 0, y: 0 };
+    const k = Math.min(1, dist / 30) / dist;
+    return { x: dx * k, y: dy * k };
+  };
+
+  const handlePressStart = (which: 'p1' | 'p2', e: PointerEvent) => {
+    if (!interactive) return;
+    setPressed(which);
+    const svg = svgRef.current;
+    if (svg) {
+      const r = svg.getBoundingClientRect();
+      const id = ++rippleId.current;
+      const x = ((e.clientX - r.left) / r.width) * 180;
+      const y = ((e.clientY - r.top) / r.height) * 132;
+      setRipples((prev) => [...prev.slice(-3), { id, x, y }]);
+      window.setTimeout(
+        () => setRipples((prev) => prev.filter((p) => p.id !== id)),
+        600
+      );
+    }
+    try {
+      navigator.vibrate?.(12);
+    } catch {
+      /* ignore */
+    }
+  };
+  const handlePressEnd = () => setPressed(null);
+
   const m1 = getCatBreedMeta(isJoined ? p1Breed : soloAvatar?.breed ?? p1Breed);
   const m2 = getCatBreedMeta(p2Breed);
 
@@ -1071,6 +1150,7 @@ export function CoupleCatsSceneSvg({
       aria-hidden={!interactive}
       style={{ display: 'block', overflow: 'visible' }}
       className="couple-hero-svg"
+      ref={svgRef}
     >
       {/* Warm Pastel Aura & Fluffy Cloud Cushion */}
       <ellipse
@@ -1133,9 +1213,25 @@ export function CoupleCatsSceneSvg({
             key={c.slot}
             transform={`translate(${c.x}, 28)`}
             onClick={() => handlePetCat(c.slot)}
+            onPointerDown={(e) => handlePressStart(c.slot, e as unknown as PointerEvent)}
+            onPointerUp={handlePressEnd}
+            onPointerCancel={handlePressEnd}
+            onPointerLeave={handlePressEnd}
             style={{ cursor: interactive ? 'pointer' : 'default' }}
+            className={interactive ? 'couple-cat-tap' : undefined}
           >
+            <rect
+              x={-4}
+              y={-6}
+              width={c.size + 8}
+              height={c.size + 8}
+              fill="transparent"
+            />
+            <g
+              className={`couple-cat-press${pressed === c.slot ? ' is-pressed' : ''}`}
+            >
             <CatAvatarSvg
+              lookAt={interactive ? gazeFor(c.x, c.size) : null}
               breed={c.breed}
               accessory={c.acc}
               size={c.size}
@@ -1144,6 +1240,7 @@ export function CoupleCatsSceneSvg({
               isAngryPet={active && reaction.emotion === 'angry'}
               hidePaw={c.hidePaw}
             />
+            </g>
             {active && (
               <PetReactionOverlaySvg
                 cx={c.size / 2}
@@ -1155,6 +1252,20 @@ export function CoupleCatsSceneSvg({
           </g>
         );
       })}
+
+      {ripples.map((r) => (
+        <circle
+          key={r.id}
+          className="couple-tap-ripple"
+          cx={r.x}
+          cy={r.y}
+          r={10}
+          fill="none"
+          stroke="#FF6B9A"
+          strokeWidth={2}
+          pointerEvents="none"
+        />
+      ))}
 
       {isJoined && (
         <>
