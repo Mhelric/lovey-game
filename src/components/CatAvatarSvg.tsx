@@ -1062,9 +1062,16 @@ export function CoupleCatsSceneSvg({
       window.clearTimeout(resetTimer);
       resetTimer = window.setTimeout(() => setTapPoint(null), 2600);
     };
+    // Desktop: follow the cursor. Mobile: follow a finger dragging/hovering.
+    const onMove = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' && e.buttons === 0) return;
+      onDown(e);
+    };
     window.addEventListener('pointerdown', onDown, { passive: true });
+    window.addEventListener('pointermove', onMove, { passive: true });
     return () => {
       window.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
       window.clearTimeout(resetTimer);
     };
   }, [interactive]);
