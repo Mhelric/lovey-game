@@ -1,6 +1,87 @@
-import { options, render } from 'preact';
+import { Component, ComponentChildren, options, render } from 'preact';
 import { App } from './App';
 import './styles/global.css';
+
+interface ErrorBoundaryState {
+  errorMessage: string | null;
+}
+
+class ErrorBoundary extends Component<{ children: ComponentChildren }, ErrorBoundaryState> {
+  state: ErrorBoundaryState = { errorMessage: null };
+
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    const message = error instanceof Error ? error.message : String(error || 'Unexpected error');
+    return { errorMessage: message };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error('Top-level render error:', error);
+  }
+
+  render() {
+    if (this.state.errorMessage) {
+      return (
+        <div
+          style={{
+            height: '100%',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+            boxSizing: 'border-box',
+            backgroundColor: '#FFF8F2',
+            color: '#5B2A4E',
+            fontFamily: 'system-ui, -apple-system, sans-serif',
+          }}
+        >
+          <div
+            style={{
+              maxWidth: '340px',
+              width: '100%',
+              backgroundColor: '#ffffff',
+              border: '3px solid #5B2A4E',
+              borderRadius: '18px',
+              boxShadow: '0 4px 0 #5B2A4E',
+              padding: '18px',
+              textAlign: 'center',
+            }}
+          >
+            <h1 style={{ fontSize: '18px', margin: '0 0 8px 0' }}>Oops, Lovey Game hit a snag</h1>
+            <p
+              style={{
+                fontSize: '13px',
+                lineHeight: 1.45,
+                margin: '0 0 12px 0',
+                wordBreak: 'break-word',
+                color: '#8E5B7B',
+              }}
+            >
+              {this.state.errorMessage}
+            </p>
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              style={{
+                minHeight: '42px',
+                padding: '8px 20px',
+                borderRadius: '999px',
+                border: '3px solid #5B2A4E',
+                backgroundColor: '#FF6B9A',
+                color: '#ffffff',
+                fontWeight: 700,
+                fontSize: '14px',
+                cursor: 'pointer',
+              }}
+            >
+              Reload
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // Normalize React-style camelCase SVG attributes to standard hyphenated SVG DOM attributes
 const SVG_CAMEL_ATTRS: Record<string, string> = {
@@ -76,7 +157,12 @@ if (window.visualViewport) {
 
 const root = document.getElementById('app');
 if (root) {
-  render(<App />, root);
+  render(
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>,
+    root
+  );
 }
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

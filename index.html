@@ -44,6 +44,41 @@
   </head>
   <body>
     <div id="app"></div>
+    <script>
+      (function () {
+        var shown = false;
+        function showFallback(title, detail) {
+          if (shown) return;
+          var root = document.getElementById('app');
+          if (!root) return;
+          shown = true;
+          root.innerHTML =
+            '<div style="height:100%;display:flex;align-items:center;justify-content:center;padding:20px;box-sizing:border-box;background:#FFF8F2;color:#5B2A4E;font-family:system-ui,-apple-system,sans-serif;">' +
+              '<div style="max-width:340px;width:100%;background:#ffffff;border:3px solid #5B2A4E;border-radius:18px;box-shadow:0 4px 0 #5B2A4E;padding:18px;text-align:center;">' +
+                '<h1 style="font-size:18px;margin:0 0 8px 0;">' + title + '</h1>' +
+                '<p style="font-size:13px;line-height:1.45;margin:0 0 12px 0;word-break:break-word;color:#8E5B7B;"></p>' +
+                '<button type="button" onclick="location.reload()" style="min-height:42px;padding:8px 20px;border-radius:999px;border:3px solid #5B2A4E;background:#FF6B9A;color:#ffffff;font-weight:700;font-size:14px;cursor:pointer;">Reload</button>' +
+              '</div>' +
+            '</div>';
+          var p = root.getElementsByTagName('p')[0];
+          if (p) p.textContent = detail || 'Please reload the page.';
+        }
+        window.addEventListener('error', function (e) {
+          var root = document.getElementById('app');
+          if (!root || !root.hasChildNodes()) {
+            var msg = (e && e.message) ? String(e.message) : 'Failed to load game script.';
+            showFallback('Could not load Lovey Game', msg);
+          }
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          var root = document.getElementById('app');
+          if (!root || !root.hasChildNodes()) {
+            var reason = e && e.reason ? (e.reason.message || String(e.reason)) : 'Unexpected startup error.';
+            showFallback('Could not start Lovey Game', String(reason));
+          }
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
