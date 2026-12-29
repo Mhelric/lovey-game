@@ -4,7 +4,8 @@ import preact from '@preact/preset-vite';
 export default defineConfig({
   plugins: [preact()],
   build: {
-    target: 'es2020',
+    target: 'chrome61',
+    cssTarget: 'chrome61',
     minify: 'terser',
     terserOptions: {
       toplevel: true,
